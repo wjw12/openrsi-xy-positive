@@ -1,0 +1,8 @@
+# Additional numerical checks
+
+Run **bash run.sh** here. These diagnostic tests exercise the submitted implementations. The reference calculations and instrumentation were written separately from those implementations.
+
+1. [Even-field reweighting](spinref.cpp) on $4^3$ uses 200,000 samples per method. Compare heat-bath output with independent Haar draws weighted by the product of the $J_0$ factors after integrating the odd sites. The four rows are spatial means over stars of $|S|^2/6$, its square, the conditional imaginary part of the symmetric bond, and one real even-neighbor correlation. The reference standard error uses the influence of the normalized weighted mean. The largest discrepancy in [this run](spindata) was 0.11 combined standard errors.
+2. [Component frequencies](openref.py) on $32^3$ use 2,048 full current draws. The script instruments the submitted sampler to count selected open components before generating their angles. Rows 0 to 3 count a forward temporal edge of current one, an edge of current two, two successive unit edges in a single component, and two disjoint parallel unit edges in separate components. Their inclusion probabilities equal the corresponding products of edge weights times the vacancy probability for up to four vertices. The deletion bound in [the proof](../density/proof.md) puts that last factor in $[(1+A)^{-4},1]$. The [observed frequencies](opendata) differed from the upper endpoints by less than one field-based standard error. Row 4 is an incompatible pair sharing a vertex and has frequency zero. No closed components were observed in this test. The separate ladder check addresses their generation.
+
+The standard errors quantify simulation variability. They cannot establish the exact probability identities.

@@ -1,0 +1,20 @@
+# Positive representation work log
+
+If successful, a connected interacting 3D lattice with an exponentially small mean phase admits efficient direct estimators for fixed local observables.
+The cheapest falsification is a mismatch in a one-site Fourier identity or a nonpositive local conditional weight.
+
+## 2026-12-19 UTC
+
+- 18:50. Read PC-3708, instructions and solution form. Expert review, no checker.
+- 18:51. Read the accepted contributions list and searched all issues via GitHub REST search for "PC-3708". Both returned zero matches. Opened arXiv:1702.06012 and arXiv:2604.24290, checked §3–4 and §5,7 respectively. Searched "finite density XY model complex weights positive representations chemical potential Salcedo branch conditioning Monte Carlo" and "perfect sampling polymer models high temperature local sampling Gibbs abstract polymer exact".
+- 18:51–18:52. Considered a real polymer expansion. Individual polymer weights with nonzero divergence have zero constant Fourier coefficient, so positive normalization fails. Diluting bonds and reconstructing moments over a full connected component looked possible but would have required controlling the complexification radius or the sampling cost of large components.
+- 18:53–18:54. Developed an alternative using exact partition-ratio sampling of closed currents and independent half-edge labels for the remaining vertices. Inclusion probabilities factorize on disjoint supports. Chose small anisotropic geometric proposal weights to allow a fixed radius.
+- 18:54. Checked worldline formula (arXiv:0810.2419 Eq. 2.3), model and contour comparison (arXiv:2202.07561 Eq. 2), branch methods (arXiv:1805.01698 §III B 2) and complex Gibbs sampling (arXiv:1510.09064 §III). Added Euler-tour envelopes for exact sampling and mean-phase bounds.
+- Plan. Generate full fields for L = 8, 16, 32, 64, 96, 128 with 64 independent fields per size or enough for 8 million site samples, whichever is larger. Measure both adjacent temporal ratios by direct evaluation and conditional angular expectation. Average the local first and second moments over translates. Estimate uncertainty using independent field means. Compare with analytical enclosures. No inference of exactness from these numerical checks.
+- 18:55. Compiled xy.cpp with g++ -std=c++17 -O3 -Wall -Wextra -pedantic and ran ./xy 32 4 130203 for a smoke test. First field had 645 open components, 310 and 15 conditional hits, direct second moment 20.8254. Zero closed components across four fields. 
+- 18:56. Start full test with sh run.sh data. The script specifies all seeds and sizes.
+- 18:56. Full test finished. Prepared rational arithmetic bounds and aggregation scripts. The computational test uses double precision and a 53-bit uniform variate.
+- 18:57. Ran python3 check.py and python3 summary.py data. The per-site phase decay bound is 0.000021787489966497198, giving a mean phase at most 1.44e-20 at L=128. Direct and conditional forward variances there were 20.75186 and 0.00991172. Observed 37 proposals and zero accepted closed components across all primary runs, so these tests do not check that branch of the sampler. Planned a separate control on the closed-current routine in a regime with many loops. Compare 2 million trials on a 2 by 4 ladder at β=1/4, μ=0 to independent transfer sums.
+- 18:57–18:58. Ran python3 ladder.py followed by its output directory. At 2 million draws, the occupied-root rate was 0.0014995 against transfer sum 0.00150491. Empty probability was 0.99707 against 0.99705. Observed 3 conflicts in recursive vacancy checks.
+- 18:59–19:00. Wrote the finite-volume proof, checked references using searches on XY positive representations and perfect sampling in polymer systems, and distinguished nonzero chemical potential in cubes from a strictly positive density lower bound on rectangular tori with fixed temporal extent.
+- 19:01. Added the results table and reproduction notes. The simulation uses independent full fields. Local moments are pooled over translations and uncertainties use field averages.

@@ -1,0 +1,7 @@
+# Development and review, 19 December 2026 UTC
+
+- 18:49–18:50. Read the problem and searched for previous solutions. A comparison between two sign-changing measures would not give the requested positive law. Split work into two constructions for interacting cubic spin models.
+- 18:50–19:01. [Imaginary-coupling log](imaginary/log.md) and [real chemical potential log](density/log.md) detail the two derivations, failed approaches, literature and first measurements. The [research trajectory](trace/) retains the original dependency estimate and its replacement.
+- 19:01–19:04. A separate Codex reviewer checked the formulas and implementations and added [instrumented tests](controls/README.md). Tightened the proposed numerical assertions and added rational bounds. Replayed the primary samples. The first comparison command dropped part of a shell path and failed. Comparing the files directly after omitting timing columns showed agreement at all sizes. The transfer calculation and ladder sample also matched.
+- 19:05–19:07. Combined the two reports, added an explicit return from the C++ main used by the control harness and ran bash replay.sh on one CPU core. All three sets of checks ran successfully. The control for the imaginary part of the conditional bond gave 0.0615201 against 0.0615222. The current check gave a disjoint parallel-pair frequency of 0.000099599 against an upper endpoint of 0.0000999994.
+- There is no official checker. The analytical bounds in the proofs are independent of the timing data.

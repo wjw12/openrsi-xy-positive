@@ -1,0 +1,579 @@
+---- 2026-12-19T18:49:16.733Z exec ----
+[Fetch public catalogue and guide, read official form] 
+
+---- 2026-12-19T18:49:30.614Z exec ----
+[Inspect catalogue record PC-003708 and related open problems] 
+
+---- 2026-12-19T18:50:20.895Z exec ----
+cat 3708.json | tail -43 
+
+---- 2026-12-19T18:50:20.961Z out ----
+[Problem text omitted. Asked for a positive sampling law on complexified fields of a higher-dimensional interacting example and a volume test.]
+
+---- 2026-12-19T18:50:37.793Z exec ----
+// @exec: {"yield_time_ms":5}
+const results=await tools.web__run({open:[{ref_id:'https://arxiv.org/pdf/1702.06012'},{ref_id:'https://arxiv.org/pdf/2604.24290'}],search_query:[{q:'Salcedo positive representations complex weights sublattice bipartite imaginary coupling XY spin model conditional complex heat bath two branches'},{q:'imaginary coupling XY spin model sign problem even odd sublattice cosine J0 Monte Carlo sign blocking'}],response_length:"long"}) 
+
+---- 2026-12-19T18:50:37.822Z out ----
+[Literature outputs abridged] Seiler & Wosiek 1702.06012, Aarts & Sexty 2604.24290. See log.md and sources in README. 
+
+---- 2026-12-19T18:50:47.062Z exec ----
+cat > spin/log.md <<'EOF'
+# Work log (UTC, 2026-12-19)
+
+18:49–18:51. Read the live catalogue, contributor guide and issue template. Existing comparisons among sign-changing auxiliary-field measures do not supply a positive measure on the original complexified field space. Use an explicit three-dimensional interacting compact model instead.
+
+18:51. Considered general small complex Fourier interactions, where normalizing a single local update does not solve global consistency. Chose a bipartite lattice with imaginary cosine coupling. Integrating one parity gives positive Bessel factors up to a first-zero threshold. Aim for a simultaneous lift of the other parity, explicit uniform local bounds, and a perfect sampler for the remaining interacting real marginal. 
+
+---- 2026-12-19T18:51:46.265Z exec ----
+// @exec: {"yield_time_ms": 1}
+let q=await tools.web__run({search_query:[{q:"sublattice decimation sign problem imaginary coupling Ising Monte Carlo blocking Kieu partition function positive representation"},{q:"imaginary temperature complex XY lattice nearest neighbor coupling decimation sign problem J0 Monte Carlo checkerboard antiferromagnetic"},{"q":"positive representations sign problem lattice weights Salcedo hidden variables conditional sublattice finite volume complex Gibbs exact sampling"}],response_length:"long"}) 
+
+---- 2026-12-19T18:51:46.294Z out ----
+[Literature outputs abridged] Blocking and branch representations. See below for documents inspected. 
+
+---- 2026-12-19T18:51:51.586Z exec ----
+date -u;mkdir -p refs;cd refs;for key in 1702.06012 2604.24290 1805.01698 1710.03195 hep-lat/9710067;do (i=\${key##*/};curl -sfL https://arxiv.org/pdf/$key | pdftotext -layout - "$i.txt")&done;wait;for file in *.txt;do wc -l "$file";head -12 "$file"|sed -n '/[a-z]/p' |head -3;done;rg -n -i 'checkerboard|sublattice|even sites|odd sites|blocking|positive representation|Wosiek' 2604.24290.txt|tail -16 
+
+---- 2026-12-19T18:52:12.690Z exec ----
+cd refs;rg -n -i 'sublattice|even |odd |nearest|dimens|branches|conclusion|factoriz' 9710067.txt 1702.06012.txt 1710.03195.txt|tail -32;sed -n '687,705p' 2604.24290.txt; sed -n '115,146p' 9710067.txt
+
+---- 2026-12-19T18:53:07.767Z exec ----
+cat >>spin/log.md <<'EOF'
+
+18:51–18:53. Read Seiler and Wosiek, Salcedo, Markham and Kieu, Aarts and Sexty. A naive perfect sampler revealing all other spins on a failed heat-bath proposal would shrink the explicit regime sharply. Replaced it with the positive log-Bessel series, dropping x-independent modes and using a single sampled Fourier term per Poisson event. Each event needs only the neighbors in its monomial. Plan an ancestor bound at coupling 1/8. Bound severity by a packing of odd stars or product-space Hölder. 
+
+---- 2026-12-19T18:53:15.836Z exec ----
+// @exec: {"yield_time_ms":1}
+const results=await tools.web__run({search_query:[{q:"coupling from the past perfect simulation continuous spins high noise backward sketch random context Galves Gallo"} ,{q:"Propp Wilson 1996 exact sampling coupled Markov chains pdf random mapping CFTP"}],response_length:"short"}) 
+
+---- 2026-12-19T18:53:15.905Z out ----
+[Literature outputs abridged] Perfect sampling. See Wilson reference in README. 
+
+---- 2026-12-19T18:53:55.813Z exec ----
+[Check sublattice references and search issues for PC-003708] 
+
+---- 2026-12-19T18:54:51.053Z exec ----
+await eval(load('ows'))({"xy.cpp":`// Imaginary-coupling cubic XY. Use C++17. See proof.md for the exact real-arithmetic sampler.
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <complex>
+#include <cstdint>
+#include <iomanip>
+#include <iostream>
+#include <random>
+#include <stdexcept>
+#include <unordered_map>
+#include <vector>
+
+using C = std::complex<double>;
+constexpr double tau = 6.283185307179586476925286766559;
+constexpr double kappa = 0.125;
+constexpr double a = 9*kappa*kappa;
+
+struct Grid {
+    int L,V;
+    std::vector<std::array<int,6>> nb;
+    std::vector<int> even,odd;
+    explicit Grid(int size):L(size),V(L*L*L),nb(V) {
+        if (L<4 || L%2) throw std::invalid_argument("even L >= 4");
+        for (int i=0;i<V;++i) {
+            int sum=0, u=1;
+            for (int j=0;j<3;++j,u*=L) {
+                const int x=i/u%L;
+                sum+=x;
+                nb[i][2*j]=i+u*(x==L-1 ? 1-L : 1);
+                nb[i][2*j+1]=i+u*(x==0 ? L-1 : -1);
+            }
+            (sum%2 ? odd : even).push_back(i);
+        }
+    }
+};
+
+struct Draw {
+    const Grid& g;
+    std::mt19937_64 rng;
+    std::unordered_map<std::uint64_t,double> cache;
+    std::vector<double> coeff{1.};
+    std::vector<C> z;
+    long long nodes=0, trials=0, events=0, angles=0;
+    int depth=0;
+    Draw(const Grid& grid,std::uint64_t seed):g(grid),rng(seed),z(g.V) {}
+    double unif(){return std::generate_canonical<double,53>(rng);}
+    int pick(int n){return std::uniform_int_distribution<int>(0,n-1)(rng);}
+    double ck(int k) {
+        while (int(coeff.size())<k) {
+            int n=int(coeff.size());
+            double b=0;
+            for (int i=0;i<n;++i) b+=coeff[i]*coeff[n-1-i];
+            coeff.push_back(b/(n+1));
+        }
+        return coeff[k-1];
+    }
+    double at(int site,std::uint64_t back) {
+        const auto id=back*g.V+site;
+        const auto it=cache.find(id);
+        if(it!=cache.end()) return it->second;
+        ++nodes;
+        depth=std::max(depth,int(back));
+        for (;;) {
+            ++trials;
+            double v=tau*unif();
+            int ne=std::poisson_distribution<int>((10./3)*a+2*a*a/(1-a))(rng);
+            bool ok=true;
+            for (int j=0;j<ne && ok;++j) {
+                ++events;
+                const int center=g.nb[site][pick(6)];
+                const auto &nb=g.nb[center];
+                double phase=0;
+                if (unif()*((10./3)*a+2*a*a/(1-a))<(10./3)*a) {
+                    int w;
+                    do {w=nb[pick(6)];} while (w==site);
+                    phase=v-at(w,back+(w>site));
+                } else {
+                    int k=2;
+                    while (unif()<a) ++k;
+                    std::vector<int> word(2*k);
+                    const int fixed=pick(2*k);
+                    int mult=0, net=0;
+                    for (int l=0;l<2*k;++l) {
+                        word[l]=l==fixed ? site : nb[pick(6)];
+                        if (word[l]==site) {++mult; net+=l<k?1:-1;}
+                    }
+                    if (!net || unif()*mult>=2*ck(k)) continue;
+                    for (int l=0;l<2*k;++l) {
+                        const int w=word[l];
+                        phase+=(l<k?1:-1)*(w==site ? v : at(w,back+(w>site)));
+                    }
+                }
+                if (2*unif()<1+std::cos(phase)) ok=false;
+            }
+            if (ok) {cache.emplace(id,v);return v;}
+        }
+    }
+    // Conditional lift. Branch + at radius 3, branch - at radius 1/3.
+    C lift(C field) {
+        double t=kappa*std::abs(field);
+        double alpha=std::arg(field);
+        bool plus=pick(2)==1;
+        double den=std::cyl_bessel_j(0,t);
+        for (;;) {
+            ++angles;
+            double phi=tau*unif();
+            double h=1, p=3.;
+            // The omitted density tail from n=13 is < 2e-20.
+            for(int n=1;n<=12;++n,p*=3) {
+                double s=(n%2 ? -1. : 1.);
+                h+=4*std::cyl_bessel_j(n,t)*std::cos(n*(tau/4-phi))/(den*(p+s/p));
+            }
+            if (!(h>0 && h<2)) throw std::runtime_error("density");
+            if (2*unif()<h) return std::polar(plus?3.:1./3.,alpha+phi+(plus?0:tau/2));
+        }
+    }
+    void sample() {
+        cache.clear();
+        for(int x:g.even) z[x]=std::polar(1.,at(x,0));
+        for(int y:g.odd) {
+            C h=0;
+            for(int x:g.nb[y]) h+=z[x];
+            z[y]=lift(h);
+        }
+    }
+};
+
+struct Stats {
+    C sum{};
+    double square=0;
+    void add(C z) {sum+=z;square+=std::norm(z);}
+    void print(int n) const {
+        C m=sum/double(n);
+        double v=(square-n*std::norm(m))/(n-1);
+        std::cout<<','<<m.real()<<','<<m.imag()<<','<<v<<','<<std::sqrt(v/n);
+    }
+};
+
+C bond(C a,C b) {return .5*(a/b+b/a);}
+
+void experiment(int L,int n) {
+    auto start=std::chrono::steady_clock::now();
+    Grid g(L);
+    Draw q(g,931710+L);
+    Stats e,s,avg;
+    for(int t=0;t<n;++t) {
+        q.sample();
+        e.add(bond(q.z[0],q.z[1]));
+        s.add(bond(q.z[0],q.z[1+L]));
+        C a0=0;
+        for(int x:g.even) for(int y:g.nb[x]) a0+=bond(q.z[x],q.z[y]);
+        avg.add(a0/(3.*g.V));
+    }
+    double sec=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+    double u=double(n)*g.V;
+    std::cout<<L<<','<<g.V<<','<<n<<','<<sec<<','<<sec*1e6/u<<','<<q.nodes/u<<','<<q.trials/u
+             <<','<<q.events/u<<','<<q.angles/u<<','<<q.depth;
+    e.print(n);s.print(n);avg.print(n);std::cout<<std::endl;
+}
+
+int main() {
+    std::cout<<std::setprecision(11)<<"L,V,draws,seconds,us_site,nodes_site,trials_site,events_site,angles_site,max_back";
+    for(auto name:{"bond","diagonal","average"}) for(auto moment:{"re","im","var","se"})
+        std::cout<<','<<name<<'_'<<moment;
+    std::cout<<std::endl;
+    for(auto p:std::vector<std::pair<int,int>>{{4,16000},{8,2048},{12,600},{16,300},{24,100},{32,60},{48,24},{64,12}})
+        experiment(p.first,p.second);
+}`})
+
+---- 2026-12-19T18:54:59.864Z exec ----
+g++ -std=c++17 -O3 -Wall -Wextra -pedantic xy.cpp -o ../xy; /usr/bin/time ../xy > run.csv; cat run.csv 
+
+---- 2026-12-19T18:55:25.128Z out ----
+[Full output preserved as imaginary/run.csv]
+L,V,draws,seconds,us_site,nodes_site,trials_site,events_site,angles_site,max_back,bond_re,bond_im,bond_var,bond_se,diagonal_re,diagonal_im,diagonal_var,diagonal_se,average_re,average_im,average_var,average_se
+4,64,16000,0.809887022,0.79090529492,0.75757519531,0.97098730469,0.44297851563,0.99898632812,11,0.0072677684585,0.070898481423,2.273527862,0.011920381344,-0.014826599786,2.1163782579e-19,0.50484311336,0.0056171785253,-0.00027935186315,0.060955504641,0.011268332591,0.00083920842877
+8,512,2048,0.830439125,0.79196846485,0.76446819305,0.98012638092,0.4469461441,0.99915409088,20,0.017122932807,0.09574967611,2.2686882364,0.033282997581,0.0082921168715,-4.7894419211e-19,0.4988310828,0.015606724981,-0.00079333227037,0.061218630139,0.0014091208789,0.00082948616875
+12,1728,600,0.82411718,0.79486610725,0.76713638117,0.98302469136,0.44878472222,1.0006018519,13,-0.0074289288309,0.06399089465,2.2774505503,0.061609665777,0.0094671697905,-4.3451209066e-18,0.48346483007,0.028386171225,-0.00035768122601,0.061438653927,0.00042543804377,0.00084205902779
+16,4096,300,0.977149878,0.79520660645,0.76725830078,0.98309326172,0.44802001953,0.99922363281,15,-0.12267559942,0.069909868557,2.2656475711,0.086903156274,-0.0030796115214,1.8612137294e-18,0.48648424582,0.040269270576,0.00016034757435,0.062143920632,0.00017815122592,0.0007706084737
+24,13824,100,1.102468013,0.79750290292,0.76705222801,0.98293981481,0.44833260995,0.99906539352,16,0.15053584268,0.2008728507,2.2839856757,0.15112860999,-0.068965753276,-7.4332900946e-18,0.53894446546,0.073412837124,-0.00068267869573,0.061068300872,5.6877925777e-05,0.00075417455391
+32,32768,60,1.564660193,0.79582732798,0.76746673584,0.98320871989,0.44838562012,1.0003636678,14,0.052404296456,0.25263998836,2.2429596083,0.19334595971,0.084921517025,0,0.48148650477,0.089581108943,0.00051991968588,0.062145144082,2.2364682799e-05,0.00061052822484
+48,110592,24,2.135013671,0.80438822843,0.76796882535,0.98378235617,0.44871690538,1.000746362,15,0.2838379922,-0.011296471558,2.2064872604,0.30321109674,-0.20035522745,3.6140072416e-18,0.63615305082,0.16280779194,0.00014278675846,0.062095889989,5.1913306227e-06,0.00046508648939
+64,262144,12,2.576352159,0.81900029469,0.76715342204,0.9826593399,0.44803365072,1.0000041326,13,0.097905472279,-0.40462207292,2.3495814694,0.44249119288,-0.030445063112,2.1105802291e-17,0.56102392712,0.21622209398,-0.00012304362953,0.062578228057,2.5706299008e-06,0.00046283815573 
+
+---- 2026-12-19T18:56:14.218Z exec ----
+await eval(load("ows"))({"verify.py":`"""Independent one-site and finite-volume tests. Python 3, NumPy, SciPy."""
+import csv
+import math
+from pathlib import Path
+import sys
+import numpy as np
+from scipy.special import jv
+
+
+def lift():
+    # Direct quadrature of the oscillatory conditional versus positive circles.
+    phi = (np.arange(256)+.5)*(2*np.pi/256)
+    worst = 0
+    for t in [0,.1,.49,.75]:
+        q = np.exp(1j*t*np.cos(phi))
+        p = np.ones_like(phi)
+        for n in range(1,13):
+            p += 4*jv(n,t)*np.cos(n*(np.pi/2-phi))/(jv(0,t)*(3.**n+(-1.)**n/3**n))
+        assert p.min()>0 and p.max()<2
+        for n in range(-7,8):
+            z = np.exp(1j*n*phi)
+            ref = (q*z).mean()/q.mean()
+            pos = (p*z).mean()*(3.**n+(-1/3)**n)/2
+            worst = max(worst,abs(ref-pos))
+    print("two-circle maximum mode discrepancy",worst)
+    assert worst<5e-11
+
+
+def series():
+    a = 9/64
+    l = (10/3)*a+2*a*a/(1-a)
+    d = (10/3)*a+2*(a*(1+a)/(1-a)**2-a)
+    rho = d*math.expm1(l)/l
+    q = 1-a
+    c = 4*(math.exp(.125)-1)/(q*(1-1/9))
+    bound = -math.log(1-(1-jv(0,.125)**6)*sum(q**i for i in range(6)))/12
+    print("intensity, dependency bound, geometric mean work bound",l,rho,1/(1-rho))
+    print("density modulation upper bound",c)
+    print("phase rate lower bound, loss at L=64",bound,bound*64**3)
+    assert rho<1 and c<1 and bound>.007
+    # Check the expansion identity for random stars. The center-independent
+    # part cancels in the log difference, including repeated occurrences.
+    rng = np.random.default_rng(827301)
+    x = np.exp(2j*np.pi*rng.random((100,6)))
+    y = x.copy()
+    y[:,0] *= np.exp(1.3j)
+    def arg(m):
+        return abs(m.mean(1))**2*a
+    t,u = arg(x),arg(y)
+    expect = np.log(jv(0,2*np.sqrt(t))/jv(0,2*np.sqrt(u)))
+    coeff = [1.]
+    for k in range(2,25):
+        coeff.append(np.dot(coeff,coeff[::-1])/k)
+    val = sum(z*(u**n-t**n)/n for n,z in enumerate(coeff,1))
+    print("log difference discrepancy",np.max(abs(val-expect)))
+    assert np.max(abs(val-expect))<1.e-13
+
+
+def direct():
+    # Independent Haar samples with the ORIGINAL complex phase on 4^3.
+    rng = np.random.default_rng(151127)
+    blocks=[]
+    for _ in range(128):
+        x = rng.random((4096,4,4,4))*2*np.pi
+        b = sum(np.cos(x-np.roll(x,1,k)) for k in (1,2,3)).sum((1,2,3))
+        w = np.exp(1j*b/8)
+        diag = np.cos(x-np.roll(x,(1,1),(1,2))).mean((1,2,3))
+        blocks.append([w.mean(),(w*b/192).mean(),(w*diag).mean()])
+    v = np.array(blocks)
+    phase = v[:,0].mean()
+    means = v.mean(0)[1:]/phase
+    se = ((v[:,1:]-v[:,0,None]*means)/phase).std(0,ddof=1)/np.sqrt(len(v))
+    print("Haar 4^3 phase",phase,"bond and diagonal",means,"approx SE",se)
+    return means,se
+
+
+if __name__=="__main__":
+    lift()
+    series()
+    mu,se = direct()
+    rows = list(csv.DictReader(Path(sys.argv[1]).read_text().splitlines()))
+    assert [int(x['L']) for x in rows]==[4,8,12,16,24,32,48,64]
+    for r in rows:
+        assert float(r['bond_var'])<=25/9*float(r['draws'])/(float(r['draws'])-1)
+        assert float(r['diagonal_var'])<=float(r['draws'])/(float(r['draws'])-1)
+    for i,name in enumerate(['average','diagonal']):
+        r = rows[0]
+        m = complex(float(r[name+'_re']),float(r[name+'_im']))
+        e = math.hypot(float(r[name+'_se']),se[i])
+        print(name,"P estimate",m,"|difference| / combined SE",abs(m-mu[i])/e)
+        assert abs(m-mu[i])<6*e
+    print("checks passed")`})
+await eval(load("oj"))('cd spin; "$PY" -B verify.py run.csv > checks.txt;cat checks.txt',1,"pc3708-test",500) 
+
+---- 2026-12-19T18:56:25.371Z out ----
+two-circle maximum mode discrepancy 5.935297294489595e-14
+intensity, dependency bound, geometric mean work bound 0.5147727272727273 0.8133412698390153 5.357370636441947
+density modulation upper bound 0.6972137178771997
+phase rate lower bound, loss at L=64 0.008638501645180452 2264.5313752741845
+log difference discrepancy 3.226585665316861e-16
+Haar 4^3 phase (0.47630834954297996+0.0006206669071925125j) bond and diagonal [ 0.00018967+0.06125178j -0.00737827-0.00021375j] approx SE [0.00022756 0.00025696]
+average P estimate (-0.00027935186315+0.060955504641j) |difference| / combined SE 0.6380084819299846
+diagonal P estimate (-0.014826599786+2.1163782579e-19j) |difference| / combined SE 1.3251517338747005
+checks passed 
+
+---- 2026-12-19T18:56:46.112Z exec ----
+cd refs;curl -sfL https://arxiv.org/pdf/math/9910050 |pdftotext -layout - cftp.txt;head -24 cftp.txt;sed -n '105,129p' 9710067.txt;sed -n '687,699p' 2604.24290.txt;date -u;ls ../positive/materials 
+
+---- 2026-12-19T18:57:45.610Z exec ----
+await eval(load('ows'))({"proof.md":String.raw`# A positive representation for the imaginary-coupling XY model
+
+## Statement
+
+Let $L\ge4$ be even and $V=L^3$. Use periodic boundary conditions, one angle per vertex, normalized product Haar measure $d\theta$, and one term per undirected nearest-neighbor bond. Write
+
+$$
+W(\theta)=\exp\left(i g\sum_{\langle x,y\rangle}\cos(\theta_x-\theta_y)\right),
+\qquad 0<g\le 1/8,\qquad Z=\int W\,d\theta .
+$$
+
+We give a positive probability law $P$ on $(\mathbb C^\times)^V$ with
+
+$$
+\int O(z)\,dP = Z^{-1}\int O(e^{i\theta}) W(\theta)\,d\theta
+$$
+
+for every holomorphic $O$ on that space. The product phase-quenched law has mean phase exponentially small in $V$. The positive law is supported on $1/3\le|z_x|\le3$. Independent full samples take $O(V)$ expected elementary operations each in the random-real model. A fixed finite set of spins can instead be queried in bounded expected work, using on-demand grid coordinates. The variance of a fixed local observable is bounded uniformly in volume. For a spatial average of translates of that observable the variance is $O(1/V)$.
+
+This is a restricted interacting example. All sites have the same coupling and six active neighbors, including across the periodic boundaries. The argument uses bipartiteness and a specific range of imaginary coupling. The lattice is a spin system, with no gauge constraints.
+
+## 1. Marginalization and severity
+
+Label even sites by $x$ and odd sites by $y$. Let $S_y=\sum_{x\sim y}e^{i\theta_x}=|S_y|e^{i\alpha_y}$, taking $\alpha_y=0$ when the sum vanishes. Put $t_y=g|S_y|$ and $a=9g^2\le9/64$. Integrating the odd sites conditionally gives
+
+$$
+Z=\int \prod_{y\ \mathrm{odd}} f_y\,d\theta_{\rm even},
+\qquad f_y=J_0(t_y)\in[1-a,1].
+$$
+
+Indeed the single integral of $\exp(it\cos\phi)$ has series $\sum_{k\ge0}(-t^2/4)^k/(k!)^2$, by expanding the two exponentials in $e^{\pm i\phi}$. The alternating bound gives the claimed interval. Thus $Z>0$ and the even marginal proportional to $\prod_y f_y$ is positive. It remains interacting. For example its log contains a pair term between distinct neighbors of a star already at order $g^2$.
+
+Since $|W|=1$, $Z$ is also the original mean phase. By product-space Hölder,
+
+$$
+Z\le\prod_y (\mathbb E_{\rm Haar} f_y^6)^{1/6}.
+$$
+
+To see this, integrate one coordinate at a time. Apply ordinary Hölder with six factors at each coordinate, replacing each involved factor by its sixth-power integral to the power $1/6$. Repetition over the remaining coordinates integrates those sixth powers over their full arguments. Each coordinate belongs to six stars. The mean of one star follows by integrating its six independent neighbors first, giving $\mathbb E f_y=J_0(g)^6$. For $q=1-a$,
+
+$$
+Z\le\left[1-\left(1-J_0(g)^6\right)\sum_{j=0}^5q^j\right]^{V/12},
+$$
+
+using $1-f^6=(1-f)\sum_{j=0}^5 f^j$. The base lies strictly between zero and one. At $g=1/8$, $J_0(g)\le1-1/256+1/(4\cdot256^2)$. Substituting into the bound and using $-\log(1-u)\ge u+u^2/2+u^3/3$ gives $-\log Z>0.0086 V$. In contrast, independent direct estimates of the mean phase have relative complex variance $Z^{-2}-1$ per sample.
+
+## 2. Positive lift of the odd spins
+
+First take a sample from the positive **joint even marginal**. Conditional on these spins the original normalized odd-site weight is $\exp(i t\cos(\theta-\alpha))/J_0(t)$. For $n>0$ its moments of both $e^{in(\theta-\alpha)}$ and $e^{-in(\theta-\alpha)}$ equal $m_n=i^n J_n(t)/J_0(t)$, with
+$J_n(t)=\sum_{j\ge0}(-1)^j(t/2)^{2j+n}/(j!(j+n)!)$. This follows from the same expansion as in section 1.
+
+Use $R=3$ and sample an angle $\phi$ with density relative to Haar
+
+$$
+h(\phi)=1+2\operatorname{Re}\sum_{n=1}^\infty
+\frac{2m_n}{R^n+(-1)^nR^{-n}}e^{-in\phi}.
+$$
+
+Independently choose a uniform sign and set $z_y=R e^{i(\alpha+\phi)}$ or $z_y=-R^{-1}e^{i(\alpha+\phi)}$ with equal probability. Use independent draws for different odd sites and set $z_x=e^{i\theta_x}$ on even sites.
+
+The density has mass one and satisfies
+
+$$
+|h-1| \le \frac{4(e^{t/(2R)}-1)}{(1-a)(1-R^{-2})} < 0.698,
+$$
+
+since $|J_n(t)|\le(t/2)^n/n!$. For positive $n$, averaging $z_y^n$ cancels the denominator in the Fourier coefficient. For negative powers use $\overline{m_n}=(-1)^n m_n$ and $R^{-n}+(-1)^n R^n=(-1)^n(R^n+(-1)^n R^{-n})$. This proves equality for all Laurent modes, including both signs of every integer. Conditional independence proves the joint statement for Laurent polynomials. Every holomorphic function on the complex torus has a Laurent expansion converging absolutely and uniformly on the closed product annulus used here, by Cauchy estimates on slightly larger and smaller circles in each coordinate. Integration is therefore legitimate on both sides. No conjugation of the sampled spin is substituted for its inverse.
+
+Rejection from Haar with envelope 2 samples $h$. In the ideal model one can refine a series enclosure until the uniform threshold is decided. Truncating beyond $N$ gives a density tail bounded by the same prefactor times $\sum_{n>N}(1/8)^n/n!$. Finite Bessel series can likewise be enclosed by the next alternating terms. The probability of an undecided comparison is at most proportional to the enclosure width. Factorial tails beat the polynomial work of evaluating the first $N$ terms with $N$ terms per Bessel series. Thus the expected ideal work is bounded. The measured implementation uses double precision as specified in the README.
+
+## 3. A sparse exact heat bath for the interacting even marginal
+
+The even marginal could still cost exponential time by global rejection. We construct a local random update whose dependence on older spins is subcritical.
+
+Define $Q(u)=J_0(2\sqrt u)$. As a formal series,
+
+$$
+-\frac{Q'}{Q}=\sum_{k\ge1}c_k u^{k-1},\qquad
+c_1=1,\qquad
+c_k=\frac1k\sum_{j=1}^{k-1}c_jc_{k-j}.
+$$
+
+This follows from $uQ''+Q'+Q=0$. We have $0<c_k\le1/2$ for $k\ge2$. For $k=2$ this is equality, and for $k\ge3$ the numerator is at most $1+(k-3)/4$. These bounds prove convergence for $|u|<1$. Exponentiating the integrated formal identity gives $Q(u)=\exp(-\sum_k c_k u^k/k)$ there. In particular,
+
+$$
+-\log f_y=\sum_{k\ge1}\frac{c_k a^k}{k}\,
+\mathbb E_{\rm word}\cos\Phi,\qquad
+\Phi=\sum_{j=1}^{k}\theta_{w_j}-\sum_{j=k+1}^{2k}\theta_{w_j}.
+$$
+
+Each word has $2k$ independent uniform letters in the six neighbors of $y$. This expands $u=a|S_y/6|^2$. Letters may repeat.
+
+For an even site $x$, propose a fresh Haar angle $v$. Only the six stars incident to $x$ matter, and within each word only terms with nonzero net multiplicity of $x$ matter. Evaluate these terms using $v$ at $x$. Suppose an active word in a particular star has coefficient $b=c_k a^k/(k6^{2k})$. Generate Poisson events of rate $2b$ and let each veto $v$ with probability $(1+\cos\Phi)/2$. The probability of no veto is the product of $\exp[-b(1+\cos\Phi)]$. It is proportional to the required conditional density with a proportionality factor independent of $v$. Propose again after a veto. Independent proposals until success give the exact heat bath.
+
+Here is an implementation with finite total candidate rate and no enumeration of words.
+
+* For $k=1$, use rate $\lambda_1=(10/3)a$. Pick one of the six stars and one of its five neighbors other than $x$ uniformly. Use the cosine of the difference. There are ten active ordered pairs per star, and the two orders have equal cosine.
+* For $k\ge2$, use rate $\lambda_k=2a^k$. Pick an incident star uniformly, force one uniformly chosen position to contain $x$, and fill the other positions independently and uniformly. Discard zero net multiplicity. If $x$ occurred $m$ times in total, retain with probability $2c_k/m$. The retained rate per active ordered word is
+$$
+2a^k\,\frac16\,\frac{m}{2k}\,6^{-(2k-1)}\,\frac{2c_k}{m}
+=\frac{2c_k a^k}{k6^{2k}}.
+$$
+
+The sum over $k\ge2$ is geometric. One may stop testing at the first veto. The construction thins the *logarithm* of each star, so no random estimate of a normalized conditional is divided by another estimate.
+
+## 4. Perfect sampling and cost
+
+Sweep even sites in a fixed total order, using independent random maps at each site and sweep. At the end of sweep zero request each required even spin. If an event needs spin $w\ne x$, request the update of $w$ in the same sweep when $w<x$, and in the preceding sweep otherwise. Cache every result by site and sweep. This strict backward order rules out cycles. Crossings between dependency trees reuse the same random map.
+
+For a bound expose in advance all proposal events at one update through the first proposal having **no** candidate events. This last proposal always succeeds. Count up to $2k-1$ parent requests per event, including redundant or ultimately discarded requests. Let
+
+$$
+\lambda=\frac{10}3 a+\frac{2a^2}{1-a},\qquad
+d=\frac{10}3 a+2\left[\frac{a(1+a)}{(1-a)^2}-a\right].
+$$
+
+A crude stopping bound of $d e^\lambda$ would count parents of all proposals before the first empty one, which need not be small enough. A sharper bound uses a **universal success** event: a proposal has no veto for every possible input if it has no candidates. This observation alone gives the crude bound. The following refinement uses randomness independent of the spins.`}) 
+
+---- 2026-12-19T18:58:04.686Z exec ----
+let a=9/64,z=25*a/36,l=10*a/3+2*a*a/(1-a),d=10*a/3+10*a*a/(1-a)-12*z*z/(1-z)
+text([a,l,d,d*Math.exp(l),1/(1-d*Math.exp(l))]) 
+
+---- 2026-12-19T18:58:04.762Z out ----
+[0.140625,0.5147727272727273,0.5720373376623377,0.9571661502939388,23.346022056441388] 
+
+---- 2026-12-19T18:58:44.083Z exec ----
+await eval(load("oed"))('verify.py',[[`    d = (10/3)*a+2*(a*(1+a)/(1-a)**2-a)
+    rho = d*math.expm1(l)/l`,`    z = 25*a/36
+    d = (10/3)*a+10*a*a/(1-a)-12*z*z/(1-z)
+    rho = d*math.exp(l)`]])
+let p=(await tools.exec_command({cmd:"cat "+load("o")+"/spin/proof.md",max_output_tokens:6000})).output.split("Count up to")[0]
+await eval(load("ows"))({"proof.md":p+String.raw`For this dominating exploration, draw the word and thinning coin of every candidate, **before** evaluating any cosines. Include every non-$x$ position of every retained word in the parent list, even if redundant. This list depends only on the random map, independently of earlier states and earlier maps.
+
+For $k\ge2$, conditional on a forced position, $m=1+\mathrm{Binomial}(2k-1,1/6)$. There are at most $2k-m$ requests if retained. The thinning probability is at most $1/m$. Counting even zero-net words gives a bound per candidate of
+
+$$
+\mathbb E[(2k-m)/m]=6(1-(5/6)^{2k})-1.
+$$
+
+This follows by integrating the probability generating function of $m-1$ from 0 to 1. For $k=1$ there is one request. With $b=25a/36$, the total candidate rate and the mean parent count bound **per proposal** are therefore
+
+$$
+\lambda=\frac{10}3a+\frac{2a^2}{1-a},
+\qquad D=\frac{10}3a+\frac{10a^2}{1-a}-\frac{12b^2}{1-b}.
+$$
+
+Proposal $j$ in the dominating exploration is reached with probability $(1-e^{-\lambda})^{j-1}$, independent of its own cost. Consequently the expected number of parent requests per update is at most $\rho=e^\lambda D$. Both factors increase with $a$ by their nonnegative series. At $a=9/64$, $\lambda=0.5147727\ldots$, $D=0.5720373\ldots$ and $\rho<0.958$. The last inequality can also be checked with rational arithmetic by bounding the exponential series after order 8 by the first omitted term divided by $1-\lambda/10$.
+
+Explore *distinct* earlier update nodes, exposing a node's random map only on first visit. Given previous exposures a fresh map is independent. By induction the mean number of new nodes at depth $j$ is at most $\rho^j$ per root. Thus the dependency set is finite almost surely, with expected size at most $1/(1-\rho)$. Sharing nodes only saves requests. A loop-free evaluator can use an explicit stack. At each fresh node the expected work to expose instructions is bounded, since the number of proposals has a geometric tail and event orders have geometric tails, even allowing polynomial work in $k$ for the coefficients. Hash access is counted at expected constant cost. Alternatively index by site with an array of sweeps for each site on a full draw. The cost can also be bounded by summing depth-weighted node counts if all previous sweeps at a site are allocated up to its deepest query, since $\sum (1+j)\rho^j$ is finite. These are expected operation counts with random reals, not bit-complexity claims.
+
+To see exactness, imagine starting at sweep $-T$ from the desired even marginal, independently of all later random maps. Every single-site heat bath preserves it. Whenever the finite dependency set stays strictly above that initial time, the requested values are independent of the initial data and equal the backwards construction. The probability of a dependency reaching the boundary tends to zero as $T$ grows. This proves equality in law. The same argument verifies the lazy recursive use of randomness in the code, since a previously unexamined instruction is independent of all instructions used to request it. No assumption about an empirical burn-in time enters the construction.
+
+## 5. Variance
+
+Use complex variance $\mathbb E|O-\mathbb E O|^2$. For a fixed holomorphic function on a fixed number of spins, the supremum $M$ on their closed product annulus is finite. The variance is at most $M^2$ independent of $V$. For the symmetric bond $(z_x/z_y+z_y/z_x)/2$ on opposite parities this gives $25/9$ and for a face diagonal joining even sites it gives 1. This is an absolute error guarantee. No uniform relative bound is asserted for observables whose means vanish.
+
+There is also spatial averaging. Each sampled spin uses at most six initial even nodes at distance at most one and independent lift coins. Each parent is within two lattice steps of its child. Define a truncated variable by cutting the backwards queries at depth $j$ with fixed boundary spins and using the same random maps. It is bounded by the same $M$ and disagrees with the original with probability at most $6s\rho^j$ for a support of $s$ spins. Two translates whose supports are farther apart than $4j+2$ have independent truncated versions because their random instructions are disjoint. By subtracting these versions in the covariance, its magnitude is at most a constant times $s M^2\rho^j$. Taking the largest permissible $j$ gives a summable bound on the periodic cubic lattice since distance shells grow at most quadratically. Summing over pairs yields $O(1/V)$ variance for the volume average. Translation by one step may change the positive law's parity convention, but every translated holomorphic expectation still equals the corresponding original expectation.`})
+await eval(load("oc"))(`date -u;cat >>spin/log.md <<'EOF'
+
+18:54–18:56. Compiled g++ -std=c++17 -O3 -Wall -Wextra -pedantic xy.cpp. Ran the eight-size table. The 64-cubed run used 12 independent samples. Its local bond variance was 2.350. Independent Haar phase reweighting and the shifted-circle test passed in python3 verify.py run.csv.
+
+18:58. Found an error in a preliminary branching estimate. Multiplying event cost by (exp(lambda)-1)/lambda counts only a fraction of pre-veto candidates. An input-independent dependency graph needs to charge every candidate through the first empty proposal. The crude count is too large. Accounting for the multiplicity m of the requested spin gives at most (2k-m)/m expected queries for a word of order k conditional on m. Corrected verify.py and proof. No change to the sampler.
+EOF`)
+await eval(load("oj"))('cd spin; "$PY" -B verify.py run.csv >checks.txt;head -6 checks.txt',1,"pc3708-proof",1000) 
+
+---- 2026-12-19T18:58:52.351Z out ----
+two-circle maximum mode discrepancy 5.935297294489595e-14
+intensity, dependency bound, geometric mean work bound 0.5147727272727273 0.9571661502939388 23.346022056441388
+density modulation upper bound 0.6972137178771997
+phase rate lower bound, loss at L=64 0.008638501645180452 2264.5313752741845
+log difference discrepancy 3.226585665316861e-16
+Haar 4^3 phase (0.47630834954297996+0.0006206669071925125j) bond and diagonal [ 0.00018967+0.06125178j -0.00737827-0.00021375j] approx SE [0.00022756 0.00025696] 
+
+---- 2026-12-19T18:59:52.071Z exec ----
+await eval(load("ows"))({"README.md":`# Imaginary coupling on the cubic XY lattice
+
+[PC-3708](https://openrsi.foundation/openrsi-physics/#commons/p/PC-3708) asks for an interacting example in more than two dimensions. Take even periodic cubic lattices, one angle per spin and nearest-neighbor weight
+
+$$
+W=\\exp\\left(i g\\sum_{\\langle x,y\\rangle}\\cos(\\theta_x-\\theta_y)\\right),
+\\qquad 0<g\\le1/8.
+$$
+
+The [proof](proof.md) constructs a positive probability law on the complexification of the original spins and proves equality of expectations for all holomorphic observables there. The even spins follow an interacting real law of overlapping Bessel factors. Poisson expansion of their logarithms gives a heat bath with a subcritical backwards dependency graph. The odd spins are then drawn independently given the even ones on two circles. Independent samples of the entire field take linear expected work in the random-real model. Every fixed local holomorphic observable has uniformly bounded variance. In particular, the bond variance is at most 25/9.
+
+The coupling is fixed as volume grows. The mean phase in the original uniform ensemble satisfies $0<Z<\\exp(-0.0086 V)$ at $g=1/8$. This is an analytic bound. The simulations do not measure an exponentially small phase on large lattices. The construction uses a special imaginary-coupling, bipartite spin model and does not establish a positive representation for a general sign problem.
+
+## Reproduce the test
+
+Run \`bash replay.sh\` here with a C++17 compiler providing \`std::cyl_bessel_j\`, Python 3, NumPy and SciPy. Set \`PYTHON\` to select the interpreter. Outputs go to a temporary directory printed by the script. The included [table](run.csv) and [cross-checks](checks.txt) give one run. Seeds are in the source. Timings vary, and random sequences involving library distributions can differ between C++ implementations.
+
+[xy.cpp](xy.cpp) samples all sites at $g=1/8$. Each measurement uses a fresh backward construction. A bond is $(z_0/z_1+z_1/z_0)/2$, the diagonal uses sites 0 and $1+L$ instead, and the average is over all $3V$ bonds. In particular, the reciprocal is algebraic, not complex conjugation. The CSV reports time including grid creation and measurements, distinct backward update nodes, Haar proposals, inspected candidate events and conditional lift proposals per lattice site, maximum sweep depth, and the means, unbiased complex sample variances and their square-root-over-count standard errors across independent draws.
+
+| Side | Volume | Draws | µs/site | Update nodes/site | Local bond variance | Variance of bond average |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 64 | 16,000 | .791 | .758 | 2.274 | .01127 |
+| 8 | 512 | 2,048 | .792 | .764 | 2.269 | .00141 |
+| 16 | 4,096 | 300 | .795 | .767 | 2.266 | .000178 |
+| 32 | 32,768 | 60 | .796 | .767 | 2.243 | .0000224 |
+| 64 | 262,144 | 12 | .819 | .767 | 2.350 | .00000257 |
+
+The large-volume variance estimates are noisy, especially for the local bond. The bounds in the proof do not use these estimates. [verify.py](verify.py) compares both signs of the first seven Fourier modes to direct oscillatory quadrature, checks the log-series identity against Bessel functions and compares a small lattice to 524,288 independent Haar draws of the original complex model. On $4^3$ the spatial bond mean and local diagonal differed from the direct estimates by 0.64 and 1.33 combined standard errors. This is a numerical diagnostic.
+
+Exactness refers to the mathematical law. The simulation uses binary64, pseudorandom variates, a recursive stack and a hash table. The conditional density series stops after 12 terms with uniform omitted tail below $2\\cdot10^{-20}$ before floating-point errors. No end-to-end numerical interval guarantee is asserted.
+
+## Relation to prior work
+
+* [Seiler and Wosiek, §3–4](https://arxiv.org/abs/1702.06012) describe the higher-dimensional locality difficulty. [Aarts and Sexty, eq. 45 and following discussion](https://arxiv.org/abs/2604.24290) distinguish existence from effective construction.
+* [Markham and Kieu, eqs. 10–11](https://arxiv.org/abs/hep-lat/9710067) already sum one parity of an Ising system with complex couplings. [Salcedo, §III.A](https://arxiv.org/abs/1805.01698) gives the two-branch Fourier formula used here. We do not claim either device as new.
+* [Wilson](https://arxiv.org/abs/math/9910050) discusses coupling from the past. Here the sampler constructs the relevant backward dependencies directly. The specific additional argument is the log-Bessel thinning rule, the bound on its dependency graph and the bounded lift of all the integrated spins. No convergence claim for complex Langevin or complex Gibbs dynamics is needed.
+
+[Work log](log.md) · [Proof and algorithms](proof.md)`,"replay.sh":`#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+echo "Outputs in $work"
+"\${CXX:-g++}" -std=c++17 -O3 -Wall -Wextra -pedantic xy.cpp -o "$work/xy"
+"$work/xy" | tee "$work/run.csv"
+"\${PYTHON:-python3}" -B verify.py "$work/run.csv" | tee "$work/checks.txt"`}) 
+
+---- 2026-12-19T19:01:44.723Z exec ----
+PYTHON=python3 bash replay.sh 
+
+---- 2026-12-19T19:02:05.810Z out ----
+[Replay] diagonal P estimate (-0.014826599786+2.1163782579e-19j) |difference| / combined SE 1.3251517338747005
+checks passed 
+

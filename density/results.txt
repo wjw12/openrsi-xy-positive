@@ -1,0 +1,30 @@
+L=8 N=15625 cpu ns/site=84.56 totals {'proposals': 2, 'closed': 0, 'open': 170812, 'trials': 341975}
+0 re 0.0086521607 ± 0.00114 im 0.002016127 ± 0.00114 sq 20.742074 ± 0.00694 rb 0.01002 ± 3.49e-05
+  local variances direct, conditional 20.741995 0.0099195996
+1 re 0.00035404548 ± 0.00114 im 0.00045512619 ± 0.00113 sq 20.742074 ± 0.00694 rb 0.000629125 ± 8.85e-06
+  local variances direct, conditional 20.742074 0.0006287292
+L=16 N=1954 cpu ns/site=83.54 totals {'proposals': 1, 'closed': 0, 'open': 170912, 'trials': 342008}
+0 re 0.0094803201 ± 0.00114 im 0.001774494 ± 0.00115 sq 20.759602 ± 0.00707 rb 0.0099577889 ± 3.45e-05
+  local variances direct, conditional 20.759509 0.0098586314
+1 re 0.0023450256 ± 0.00112 im 0.0026623335 ± 0.00113 sq 20.759602 ± 0.00707 rb 0.00062921811 ± 8.72e-06
+  local variances direct, conditional 20.759589 0.00062882219
+L=32 N=245 cpu ns/site=90.22 totals {'proposals': 1, 'closed': 0, 'open': 171526, 'trials': 342765}
+0 re 0.010207775 ± 0.0012 im -0.0016191147 ± 0.00109 sq 20.739062 ± 0.00715 rb 0.010020353 ± 3.57e-05
+  local variances direct, conditional 20.738955 0.0099199459
+1 re -9.6818624e-05 ± 0.00109 im 0.00056830306 ± 0.00115 sq 20.739062 ± 0.00715 rb 0.00061047612 ± 8.07e-06
+  local variances direct, conditional 20.739061 0.00061010344
+L=64 N=64 cpu ns/site=100.61 totals {'proposals': 2, 'closed': 0, 'open': 359514, 'trials': 719174}
+0 re 0.0092467814 ± 0.00074 im -5.7054673e-05 ± 0.000786 sq 20.745099 ± 0.00492 rb 0.010006547 ± 2.22e-05
+  local variances direct, conditional 20.745014 0.009906416
+1 re 0.00070195002 ± 0.000695 im -0.00043383333 ± 0.000764 sq 20.745099 ± 0.00492 rb 0.00062382221 ± 6.01e-06
+  local variances direct, conditional 20.745098 0.00062343306
+L=96 N=64 cpu ns/site=101.83 totals {'proposals': 5, 'closed': 0, 'open': 1212850, 'trials': 2428259}
+0 re 0.0097431902 ± 0.000472 im 0.0011155282 ± 0.000449 sq 20.753984 ± 0.0021 rb 0.010015382 ± 1.28e-05
+  local variances direct, conditional 20.753887 0.0099150738
+1 re 0.000816577 ± 0.000467 im -0.00010321248 ± 0.000429 sq 20.753984 ± 0.0021 rb 0.00062665233 ± 3.16e-06
+  local variances direct, conditional 20.753983 0.00062625964
+L=128 N=64 cpu ns/site=103.75 totals {'proposals': 26, 'closed': 0, 'open': 2873497, 'trials': 5746004}
+0 re 0.0099566555 ± 0.000304 im -0.00029099192 ± 0.000257 sq 20.75196 ± 0.00159 rb 0.010011956 ± 9.73e-06
+  local variances direct, conditional 20.75186 0.0099117168
+1 re 0.00044769031 ± 0.000304 im 0.00020892109 ± 0.000299 sq 20.75196 ± 0.00159 rb 0.00062141567 ± 1.99e-06
+  local variances direct, conditional 20.751959 0.00062102952

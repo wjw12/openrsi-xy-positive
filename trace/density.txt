@@ -1,0 +1,862 @@
+---- 2026-12-19T18:50:18.905Z exec ----
+[Read PC-003708, guide and form] 
+
+---- 2026-12-19T18:50:31.548Z exec ----
+[Inspect public contributions and issues for PC-3708] 
+
+---- 2026-12-19T18:50:32.031Z out ----
+[No prior solution listed.] 
+
+---- 2026-12-19T18:50:35.084Z exec ----
+text((await tools.web__run({open:[{ref_id:"https://arxiv.org/pdf/1702.06012"},{ref_id:"https://arxiv.org/pdf/2604.24290"}],response_length:"short"}))) 
+
+---- 2026-12-19T18:50:35.853Z out ----
+[Literature outputs abridged] See density/log.md and density/README.md for sources inspected. 
+
+---- 2026-12-19T18:50:39.590Z exec ----
+text(await tools.web__run({find:[{ref_id:"previous paper",pattern:"dimensions"},{ref_id:"previous paper",pattern:"representations"}],response_length:"short"})) 
+
+---- 2026-12-19T18:50:40.903Z out ----
+[Literature outputs abridged] See density/log.md and density/README.md for sources inspected. 
+
+---- 2026-12-19T18:51:26.166Z exec ----
+text(await tools.web__run({search_query:[{q:"finite density XY model complex weights positive representations chemical potential Salcedo branch conditioning Monte Carlo"},{q:"perfect sampling polymer models high temperature local sampling Gibbs abstract polymer exact"}],response_length:"short"})) 
+
+---- 2026-12-19T18:51:27.274Z out ----
+[Literature outputs abridged] See density/log.md and density/README.md for sources inspected. 
+
+---- 2026-12-19T18:53:48.667Z exec ----
+- 18:51. Read the accepted contributions list and searched all issues via GitHub REST search for "PC-3708". Both returned zero matches. Opened arXiv:1702.06012 and arXiv:2604.24290, checked §3–4 and §5,7 respectively. Searched "finite density XY model complex weights positive representations chemical potential Salcedo branch conditioning Monte Carlo" and "perfect sampling polymer models high temperature local sampling Gibbs abstract polymer exact".
+- 18:51–18:52. Considered a real polymer expansion. Individual polymer weights with nonzero divergence have zero constant Fourier coefficient, so positive normalization fails. Diluting bonds and reconstructing moments over a full connected component looked possible but would have required controlling the complexification radius or the sampling cost of large components.
+- 18:53–18:54. Developed an alternative using exact partition-ratio sampling of closed currents and independent half-edge labels for the remaining vertices. Inclusion probabilities factorize on disjoint supports. Chose small anisotropic geometric proposal weights to allow a fixed radius. 
+
+---- 2026-12-19T18:54:02.050Z exec ----
+text(await tools.web__run({search_query:[{q:"site:arxiv.org XY model Monte Carlo world-line finite chemical potential dual algorithm Banerjee Chandrasekharan"},{q:"site:arxiv.org positive representation sign problem XY model complex Langevin finite density contour deformation 2+1"}],response_length:"short"})) 
+
+---- 2026-12-19T18:54:02.709Z out ----
+[Literature outputs abridged] Current representation, XY action, positive branches. See density/log.md. 
+
+---- 2026-12-19T18:54:06.789Z exec ----
+text(await tools.web__run({find:[{ref_id:"https://arxiv.org/pdf/0810.2419",pattern:"Bessel"},{ref_id:"https://arxiv.org/pdf/2202.07561",pattern:"phase factor"},{ref_id:"https://arxiv.org/pdf/1805.01698",pattern:"branches"},{ref_id:"https://arxiv.org/pdf/1510.09064",pattern:"conditional"}],response_length:"short"})) 
+
+---- 2026-12-19T18:54:07.544Z out ----
+[Literature outputs abridged] Current representation, XY action, positive branches. See density/log.md. 
+
+---- 2026-12-19T18:54:48.186Z exec ----
+text(await tools.web__run({find:[{ref_id:"previous paper",pattern:"worldline"},{ref_id:"previous paper",pattern:"reweighting"}],response_length:"short"})) 
+
+---- 2026-12-19T18:54:49.398Z out ----
+[Literature outputs abridged] Current representation, XY action, positive branches. See density/log.md. 
+
+---- 2026-12-19T18:55:47.797Z exec ----
+cat >xy.cpp  <<'EOF'
+// Standalone finite-density XY sampler for beta=1/200 and mu=log(4).
+// Uses floating point approximations to the probabilities in the proof.
+// Direction order +x,-x,+y,-y,+t,-t. A positive label points outwards.
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <ctime>
+#include <iomanip>
+#include <iostream>
+#include <random>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+using std::array;
+using std::vector;
+using Edge=std::pair<int,int>;
+constexpr double s=33./1600, A=s*s*s*s/(1-s), u=1./160000;
+constexpr double pi=3.14159265358979323846;
+constexpr array<double,6> rho={.05,.05,.05,.05,.1,.025};
+
+struct Sampler {
+    int L,V;
+    std::mt19937_64 engine;
+    double uniform(){ return (engine()>>11)*0x1p-53; }
+    int geometric(double r){int k=0; while(uniform()<r) ++k; return k;}
+    // Accept a single edge of multiplicity m with probability q_m/a^m.
+    bool thin(int m) {
+        assert(m>0);
+        int k;
+        do {
+            k=geometric(u);
+            double f=1;
+            for(int j=2;j<=k;++j) f/=double(j)*j;
+            if(uniform()<f) break;
+        } while(true);
+        if(m+k==1) return true;
+        double f=1;
+        for(int j=1;j<=m;++j) f/=k+j;
+        return uniform()<f;
+    }
+    vector<array<int,6>> nb,labels;
+    vector<char> removed,free_vertex,visited;
+    vector<int> sign,charge;
+    vector<double> angle;
+    array<double,6> plus,neg,first;
+    std::uint64_t proposed=0,closed=0,open=0,field_trials=0;
+    Sampler(int l,std::uint64_t seed):L(l),V(L*L*L),engine(seed),
+            nb(V),labels(V),removed(V),free_vertex(V),visited(V),
+            sign(V),charge(V),angle(V) {
+        assert(L>=4);
+        for(int i=0;i<V;++i) {
+            for(int d=0,h=1;d<6;d+=2,h*=L) {
+                int x=(i/h)%L;
+                nb[i][d]=i+h*(x==L-1 ? 1-L:1);
+                nb[i][d+1]=i+h*(x==0 ? L-1:-1);
+            }
+        }
+        double suffix=1;
+        for(int d=5;d>=0;--d){
+            plus[d]=rho[d]/(1-rho[d]);
+            neg[d]=rho[d^1]/(1-rho[d^1]);
+            first[d]=(plus[d]+neg[d])*suffix;
+            suffix*=1+plus[d]+neg[d];
+        }
+        assert(suffix<2);
+    }
+    // Given a multiset of directed edges, choose a single deterministic
+    // Euler tour from root. Input is known to come from a closed walk.
+    static vector<int> canonical(vector<Edge> edges,int root) {
+        vector<int> out,stack={root};
+        while(!stack.empty()) {
+            int x=stack.back();
+            auto it=std::lower_bound(edges.begin(),edges.end(),Edge{x,-1});
+            if(it==edges.end() || it->first!=x) {
+                out.push_back(x); stack.pop_back();
+            } else {
+                stack.push_back(it->second); edges.erase(it);
+            }
+        }
+        assert(edges.empty());
+        std::reverse(out.begin(),out.end());
+        return out;
+    }
+    // Return empty (vacuum at root), or the vertex set of the component.
+    // Temporarily remove vertices for recursive partition-ratio tests.
+    vector<int> choose(int root) {
+        assert(!removed[root]);
+        while(uniform()<A/(1+A)) {
+            ++proposed;
+            int m=4+geometric(s);
+            vector<Edge> edges;
+            vector<int> path={root};
+            bool valid=true;
+            for(int j=0;j<m;++j) {
+                int r=int(uniform()*33);
+                int d=(r<16 ? r/4 : (r<32 ? 4:5));
+                int x=path.back(), y=nb[x][d];
+                if(removed[y]) {valid=false;break;}
+                edges.emplace_back(x,y); path.push_back(y);
+            }
+            if(!valid || path.back()!=root) continue;
+            std::sort(edges.begin(),edges.end());
+            for(int j=0;j<m;) {
+                Edge e=edges[j];
+                if(std::binary_search(edges.begin(),edges.end(),Edge{e.second,e.first})){
+                    valid=false;break;
+                }
+                int count=1;
+                while(j+count<m && edges[j+count]==e) ++count;
+                if(!thin(count)){valid=false;break;}
+                j+=count;
+            }
+            if(!valid || canonical(edges,root)!=path) continue;
+            vector<int> vertices={root};
+            removed[root]=true;
+            for(int x:path) if(!removed[x]) {
+                if(!choose(x).empty()){valid=false;break;}
+                removed[x]=true; vertices.push_back(x);
+            }
+            for(int x:vertices) removed[x]=false;
+            if(valid) return vertices;
+        }
+        return {};
+    }
+    void draw_closed() {
+        std::fill(removed.begin(),removed.end(),false);
+        std::fill(free_vertex.begin(),free_vertex.end(),false);
+        for(int i=0;i<V;++i) if(!removed[i]) {
+            auto C=choose(i);
+            if(C.empty()) {removed[i]=true;free_vertex[i]=true;}
+            else {++closed; for(int x:C) removed[x]=true;}
+        }
+    }
+    // Select the first nonzero half-edge, then the suffix independently.
+    void draw_label(int i){
+        labels[i].fill(0);
+        if(!free_vertex[i]) return;
+        double r=uniform();
+        int d=0;
+        while(d<6 && r>=first[d]) {r-=first[d];++d;}
+        if(d==6) return;
+        int start=d;
+        for(;d<6;++d) {
+            double f=uniform()*(plus[d]+neg[d]+(d!=start));
+            if(f<plus[d]) labels[i][d]=1+geometric(rho[d]);
+            else if(f<plus[d]+neg[d]) labels[i][d]=-1-geometric(rho[d^1]);
+        }
+    }
+    void base_angle(int i) {
+        sign[i]=uniform()<.5 ? 1:-1;
+        angle[i]=2*pi*uniform();
+    }
+    // Regenerate only charged vertices using rejection.
+    void tilt(const vector<int>& charged) {
+        for(;;) {
+            ++field_trials;
+            double phase=0,amp=1;
+            for(int i:charged){
+                base_angle(i);
+                int n=charge[i];
+                double a=std::pow(1./3,std::abs(n));
+                double h=2*a/(1-a*a*a*a);
+                if(sign[i]*n>0) h*=-a*a;
+                amp*=h;
+                phase+=n*angle[i];
+            }
+            assert(2*std::abs(amp)<1);
+            if(uniform()<.5+amp*std::cos(phase)) return;
+        }
+    }
+    // rb[t] = count of temporal ratios whose conditional expectation is 1.
+    // t=0 for z_(i+t)/z_i, t=1 for the reciprocal.
+    array<int,2> draw_open() {
+        array<int,2> rb={0,0};
+        for(int i=0;i<V;++i) {
+            draw_label(i); base_angle(i); visited[i]=false;
+        }
+        vector<int> C,charged;
+        for(int i=0;i<V;++i) if(!visited[i]) {
+            C.clear(); charged.clear();
+            C.push_back(i); visited[i]=true;
+            bool valid=true;
+            for(std::size_t j=0;j<C.size();++j) {
+                int x=C[j];
+                int div=0;
+                for(int d=0;d<6;++d) {
+                    int n=labels[x][d];
+                    if(!n) continue;
+                    div+=n;
+                    int y=nb[x][d];
+                    if(labels[y][d^1]!=-n) valid=false;
+                    else if(!visited[y]) {C.push_back(y);visited[y]=true;}
+                }
+                charge[x]=div;
+                if(div) charged.push_back(x);
+            }
+            if(!valid || charged.empty()) continue;
+            assert(charged.size()>=2);
+            for(int x:C) for(int n:labels[x]) if(n>0 && !thin(n)) valid=false;
+            if(!valid) continue;
+            ++open;
+            tilt(charged);
+            if(charged.size()==2) {
+                int x=charged[0],y=charged[1];
+                if(charge[x]<0) std::swap(x,y);
+                if(charge[x]==1) {
+                    if(nb[x][4]==y) ++rb[0];
+                    if(nb[x][5]==y) ++rb[1];
+                }
+            }
+        }
+        return rb;
+    }
+    void run(int id) {
+        auto begin=std::clock();
+        proposed=closed=open=field_trials=0;
+        draw_closed();
+        auto rb=draw_open();
+        array<double,2> re={},im={},sq={};
+        for(int i=0;i<V;++i){
+            int j=nb[i][4];
+            double c=std::cos(angle[j]-angle[i]),t=std::sin(angle[j]-angle[i]);
+            double r=sign[i]==sign[j] ? 1 : (sign[j]==1 ? 9 : 1./9);
+            re[0]+=r*c; im[0]+=r*t; sq[0]+=r*r;
+            re[1]+=c/r; im[1]-=t/r; sq[1]+=1/(r*r);
+        }
+        double elapsed=(std::clock()-begin)/double(CLOCKS_PER_SEC);
+        std::cout<<L<<','<<id<<','<<elapsed<<','<<proposed<<','<<closed<<','<<open<<','<<field_trials;
+        for(int t=0;t<2;++t)
+            std::cout<<','<<rb[t]<<','<<re[t]/V<<','<<im[t]/V<<','<<sq[t]/V;
+        std::cout<<'\\n';
+    }
+};
+int main(int argc,char **argv) {
+    if(argc!=4) throw std::runtime_error("Usage: xy L replicates seed");
+    int L=std::stoi(argv[1]),count=std::stoi(argv[2]);
+    if(L<4 || L>512 || count<1) throw std::runtime_error("Require 4<=L<=512, replicates>=1");
+    Sampler sampler(L,std::stoull(argv[3]));
+    std::cout<<std::setprecision(14)
+        <<"L,id,cpu,proposals,closed,open,trials,rb0,re0,im0,sq0,rb1,re1,im1,sq1\\n";
+    for(int k=0;k<count;++k) sampler.run(k);
+}
+EOF
+wc -l xy.cpp; date -u`) 
+
+---- 2026-12-19T18:55:53.168Z exec ----
+ 
+
+---- 2026-12-19T18:56:01.098Z out ----
+L,id,cpu,proposals,closed,open,trials,rb0,re0,im0,sq0,rb1,re1,im1,sq1
+32,0,0.00513,0,0,645,1284,310,0.012937539620765,-0.011197323719567,20.825424382713,15,-0.021975227705578,0.0053198365931819,20.825424382713
+32,1,0.002658,0,0,651,1286,325,0.019088592533374,0.03413740187691,20.649402006169,22,-0.0096732389812043,-0.012085674765568,20.649402006169
+32,2,0.003573,0,0,688,1424,305,0.012773961283004,-0.0068550711768093,20.945987654317,22,0.0080928651818124,-0.0007201911956662,20.945987654317
+32,3,0.003775,0,0,712,1419,325,0.0060561531936806,0.0064057353961324,20.82301311728,27,0.0030999381197285,0.0018160174710472,20.823013117281
+Sat Dec 19 18:55:59 UTC 2026 
+
+---- 2026-12-19T18:56:13.018Z exec ----
+await eval(load("files"))(`cat >run.sh <<'EOF'
+#!/bin/sh
+set -eu
+mkdir -p "$1"
+out=$1
+g++ -std=c++17 -O3 -Wall -Wextra -pedantic xy.cpp -o "$out/xy"
+for L in 8 16 32 64 96 128
+do
+    V=$((L*L*L))
+    N=$(((8000000+V-1)/V))
+    if [ "$N" -lt 64 ]; then N=64; fi
+    "$out/xy" "$L" "$N" "$((18192000+L))" > "$out/L$L.csv"
+done
+EOF
+cat >>log.md <<'EOF'
+- 18:55. Compiled xy.cpp with g++ -std=c++17 -O3 -Wall -Wextra -pedantic and ran ./xy 32 4 130203 for a smoke test. First field had 645 open components, 310 and 15 conditional hits, direct second moment 20.8254. Zero closed components across four fields. 
+- 18:56. Start full test with sh run.sh data. The script specifies all seeds and sizes.
+EOF
+date -u`)
+await eval(load('run'))("sh run.sh data; date -u") 
+
+---- 2026-12-19T18:56:41.795Z exec ----
+await eval(load("files"))(`cat >check.py <<'EOF'
+"""Rational checks on the analytical bounds. No dependencies."""
+from fractions import Fraction as F
+from math import exp
+beta = F(1, 200)
+a = beta/2
+s = 4*a + 4*a + a/4
+A = s**4/(1-s)
+H = (F(21,19)**4)*(F(133,117)**2)
+h = 2/(3-F(1,27))
+decay = F(17,8)**2*a*a - (F(17,8)*a)**4/2 - a*a - A
+children = A * (3+s/(1-s))
+print("s, A, children", float(s), float(A), float(children))
+print("proposal H, amplitude", float(H), float(2*h*h))
+print("phase decay per site >=", float(decay))
+assert H < 2 and 2*h*h < 1 and children < 1
+assert decay > F(217,10**7)
+for L in (8,16,32,64,96,128):
+    print("phase upper bound",L,exp(-float(decay)*L**3))
+for t in (4*a,a/4):
+    lower = t*(1-a*a)/(1+A)**2
+    upper = t+s**3/(1-s)
+    print("mean interval",float(lower),float(upper))
+    print("direct variance interval",float(F(41,9)**2-upper**2),float(F(41,9)**2-lower**2))
+    print("conditional variance interval",float(lower*(1-lower)),float(upper*(1-upper)))
+EOF
+cat >summary.py <<'EOF'
+"""Report per-field replicate statistics using the Python standard library."""
+import csv, sys
+from pathlib import Path
+from statistics import mean, stdev
+for L in (8,16,32,64,96,128):
+    with open(Path(sys.argv[1]) / f"L{L}.csv") as f:
+        rows = [{k:float(v) for k,v in row.items()} for row in csv.DictReader(f)]
+    n=len(rows)
+    def col(key):
+        return [r[key] for r in rows]
+    print(f"L={L} N={n} cpu ns/site={1e9*mean(col('cpu'))/L**3:.2f}",
+          "totals", {k:int(sum(col(k))) for k in ("proposals","closed","open","trials")})
+    assert n == max(64, (8000000+L**3-1)//L**3)
+    def fmt(vals):
+        return f"{mean(vals):.8g} ± {stdev(vals)/n**.5:.3g}"
+    for t in '01':
+        r,i,sq=(col(k+t) for k in ('re','im','sq'))
+        rb=[v/L**3 for v in col('rb'+t)]
+        print(t, 're',fmt(r),'im',fmt(i),'sq',fmt(sq),'rb',fmt(rb))
+        print('  local variances direct, conditional',
+              f"{mean(sq)-mean(r)**2-mean(i)**2:.8g}",
+              f"{mean(rb)*(1-mean(rb)):.8g}")
+EOF
+ls -lh data; date -u`) 
+
+---- 2026-12-19T18:56:46.168Z out ----
+Sat Dec 19 18:56:46 UTC 2026 
+
+---- 2026-12-19T18:56:51.121Z exec ----
+await eval(load('files'))("mv data/xy ../xy-full; cat >>log.md <<'EOF'\n- 18:56. Full test finished. Prepared rational arithmetic bounds and aggregation scripts. The computational test uses double precision and a 53-bit uniform variate.\nEOF")
+await eval(load('run'))("g++ --version | head -1; python3 --version; python3 check.py | tee checks.txt; python3 summary.py data | tee results.txt") 
+
+---- 2026-12-19T18:56:59.059Z out ----
+g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+Python 3.14.4
+s, A, children 0.020625 1.8476802433990107e-07 5.581951673421134e-07
+proposal H, amplitude 1.9283876149420578 0.91125
+phase decay per site >= 2.1787489966497198e-05
+phase upper bound 8 0.9889067936114198
+phase upper bound 16 0.9146246111702855
+phase upper bound 32 0.4897146172987654
+phase upper bound 64 0.0033078403334524937
+phase upper bound 96 4.2507231183083654e-09
+phase upper bound 128 1.4333633872513766e-20
+mean interval 0.009999933804663633 0.010008958449664965
+direct variance interval 20.75298624050384 20.75298642107699
+conditional variance interval 0.00989993512856598 0.009908779200417845
+mean interval 0.0006249958627914771 0.0006339584496649649
+direct variance interval 20.75308601784977 20.753086029133257
+conditional variance interval 0.0006246052429629706 0.0006335565463490633
+L=8 N=15625 cpu ns/site=84.56 totals {'proposals': 2, 'closed': 0, 'open': 170812, 'trials': 341975}
+0 re 0.0086521607 ± 0.00114 im 0.002016127 ± 0.00114 sq 20.742074 ± 0.00694 rb 0.01002 ± 3.49e-05
+  local variances direct, conditional 20.741995 0.0099195996
+1 re 0.00035404548 ± 0.00114 im 0.00045512619 ± 0.00113 sq 20.742074 ± 0.00694 rb 0.000629125 ± 8.85e-06
+  local variances direct, conditional 20.742074 0.0006287292
+L=16 N=1954 cpu ns/site=83.54 totals {'proposals': 1, 'closed': 0, 'open': 170912, 'trials': 342008}
+0 re 0.0094803201 ± 0.00114 im 0.001774494 ± 0.00115 sq 20.759602 ± 0.00707 rb 0.0099577889 ± 3.45e-05
+  local variances direct, conditional 20.759509 0.0098586314
+1 re 0.0023450256 ± 0.00112 im 0.0026623335 ± 0.00113 sq 20.759602 ± 0.00707 rb 0.00062921811 ± 8.72e-06
+  local variances direct, conditional 20.759589 0.00062882219
+L=32 N=245 cpu ns/site=90.22 totals {'proposals': 1, 'closed': 0, 'open': 171526, 'trials': 342765}
+0 re 0.010207775 ± 0.0012 im -0.0016191147 ± 0.00109 sq 20.739062 ± 0.00715 rb 0.010020353 ± 3.57e-05
+  local variances direct, conditional 20.738955 0.0099199459
+1 re -9.6818624e-05 ± 0.00109 im 0.00056830306 ± 0.00115 sq 20.739062 ± 0.00715 rb 0.00061047612 ± 8.07e-06
+  local variances direct, conditional 20.739061 0.00061010344
+L=64 N=64 cpu ns/site=100.61 totals {'proposals': 2, 'closed': 0, 'open': 359514, 'trials': 719174}
+0 re 0.0092467814 ± 0.00074 im -5.7054673e-05 ± 0.000786 sq 20.745099 ± 0.00492 rb 0.010006547 ± 2.22e-05
+  local variances direct, conditional 20.745014 0.009906416
+1 re 0.00070195002 ± 0.000695 im -0.00043383333 ± 0.000764 sq 20.745099 ± 0.00492 rb 0.00062382221 ± 6.01e-06
+  local variances direct, conditional 20.745098 0.00062343306
+L=96 N=64 cpu ns/site=101.83 totals {'proposals': 5, 'closed': 0, 'open': 1212850, 'trials': 2428259}
+0 re 0.0097431902 ± 0.000472 im 0.0011155282 ± 0.000449 sq 20.753984 ± 0.0021 rb 0.010015382 ± 1.28e-05
+  local variances direct, conditional 20.753887 0.0099150738
+1 re 0.000816577 ± 0.000467 im -0.00010321248 ± 0.000429 sq 20.753984 ± 0.0021 rb 0.00062665233 ± 3.16e-06
+  local variances direct, conditional 20.753983 0.00062625964
+L=128 N=64 cpu ns/site=103.75 totals {'proposals': 26, 'closed': 0, 'open': 2873497, 'trials': 5746004}
+0 re 0.0099566555 ± 0.000304 im -0.00029099192 ± 0.000257 sq 20.75196 ± 0.00159 rb 0.010011956 ± 9.73e-06
+  local variances direct, conditional 20.75186 0.0099117168
+1 re 0.00044769031 ± 0.000304 im 0.00020892109 ± 0.000299 sq 20.75196 ± 0.00159 rb 0.00062141567 ± 1.99e-06
+  local variances direct, conditional 20.751959 0.00062102952 
+
+---- 2026-12-19T18:57:39.211Z exec ----
+await eval(load('files'))(`cat >>log.md <<'EOF'
+- 18:57. Ran python3 check.py and python3 summary.py data. The per-site phase decay bound is 0.000021787489966497198, giving a mean phase at most 1.44e-20 at L=128. Direct and conditional forward variances there were 20.75186 and 0.00991172. Observed 37 proposals and zero accepted closed components across all primary runs, so these tests do not check that branch of the sampler. Planned a separate control on the closed-current routine in a regime with many loops. Compare 2 million trials on a 2 by 4 ladder at β=1/4, μ=0 to independent transfer sums.
+EOF
+cat >ladder.py <<'EOF'
+"""Stress-test the closed sampler on a 2 by 4 ladder.
+The open sampler is neither invoked nor claimed at this test coupling.
+Use python3 ladder.py <output_directory> from the directory containing xy.cpp.
+"""
+import math
+from pathlib import Path
+import subprocess, sys
+from statistics import mean
+out=Path(sys.argv[1])
+out.mkdir(exist_ok=True)
+src=Path("xy.cpp").read_text().split("int main(")[0]
+def replace(a,b):
+    global src
+    assert src.count(a)==1
+    src=src.replace(a,b)
+replace('s=33./1600','s=.5')
+replace('u=1./160000','u=1./64')
+replace('int r=int(uniform()*33);','int r=int(uniform()*4);')
+replace('int d=(r<16 ? r/4 : (r<32 ? 4:5));','int d=(r<2 ? r:r+2);')
+replace('if(!choose(x).empty()){valid=false;break;}',
+        'if(!choose(x).empty()){++conflicts;valid=false;break;}')
+replace('std::uint64_t proposed=0','std::uint64_t conflicts=0, proposed=0')
+src+=r"""
+int main() {
+    Sampler g(4,46112009);
+    int occupied=0,vacuum=0,N=2000000;
+    for(int i=0;i<N;++i) {
+        std::fill(g.removed.begin(),g.removed.end(),true);
+        for(int x=0;x<2;++x) for(int t=0;t<4;++t) g.removed[x+16*t]=false;
+        bool empty=true;
+        for(int x=0;x<64;++x) if(!g.removed[x]) {
+            auto C=g.choose(x);
+            if(!C.empty()) {
+                if(x==0) ++occupied;
+                empty=false;
+                for(int y:C) g.removed[y]=true;
+            } else g.removed[x]=true;
+        }
+        if(empty) ++vacuum;
+    }
+    std::cout<<N<<" "<<occupied<<" "<<vacuum<<" "<<g.conflicts<<"\\n";
+}
+"""
+(out/'ladder.cpp').write_text(src)
+subprocess.run(['g++','-O3','-std=c++17',str(out/'ladder.cpp'),'-o',str(out/'ladder')],check=True)
+line=subprocess.check_output([str((out/'ladder').resolve())],text=True)
+N,occupied,vacuum,conflicts=map(int,line.split())
+print('N, occupied, vacuum, recursive conflicts',N,occupied,vacuum,conflicts)
+def transfer(B):
+    def I(m):
+        return math.fsum(0.125**(2*k+m) / (math.factorial(k)*math.factorial(k+m))
+                         for k in range(20))
+    I0=I(0)
+    q={i:I(abs(i))/I0 for i in range(-B,B+1)}
+    def mul(a,b):
+        bt=list(zip(*b))
+        return [[sum(x*y for x,y in zip(row,col)) for col in bt] for row in a]
+    Z=[]; W=[]
+    for K in range(-2*B,2*B+1):
+        T=[[q[j]*q.get(K-j,0)*q.get(i-j,0) for j in q] for i in q]
+        T2=mul(T,T)
+        T3=mul(T2,T)
+        T4=mul(T2,T2)
+        Z.extend(T4[i][i] for i in range(len(T)))
+        W.append(T[B][B]*T3[B][B])
+    return 1-math.fsum(W)/math.fsum(Z),1/math.fsum(Z)
+for B in (5,8):
+    ref=transfer(B)
+    print('current cutoff',B,'reference',ref)
+for name,value,p in zip(('occupied','vacuum'),(occupied,vacuum),ref):
+    se=(p*(1-p)/N)**.5
+    print(name,value/N,'reference s.e.',se,'z',(value/N-p)/se)
+EOF
+date -u`)
+await eval(load("run"))("python3 ladder.py ../ladder | tee ladder.txt") 
+
+---- 2026-12-19T18:57:46.620Z out ----
+N, occupied, vacuum, recursive conflicts 2000000 2999 1994140 3
+current cutoff 5 reference (0.0015049119527976718, 0.9970499786796478)
+current cutoff 8 reference (0.0015049119527976718, 0.9970499786796478)
+occupied 0.0014995 reference s.e. 2.7410282676506626e-05 z -0.19744242923515645
+vacuum 0.99707 reference s.e. 3.83491766180294e-05 z 0.5220795364549661 
+
+---- 2026-12-19T18:59:42.113Z exec ----
+await eval(load('files'))(String.raw`cat >proof.md <<'EOF'
+# A compact positive representation for the 3D XY model at nonzero chemical potential
+
+## Statement
+
+Take the periodic cubic lattice $G=(\mathbb Z/L\mathbb Z)^3$, $L\ge4$, $V=L^3$. Use normalized product Haar measure on $U(1)^V$, with $u_x=e^{i\theta_x}$. Give each nearest-neighbor edge $e=(x,y)$ its positive coordinate orientation. Set
+
+$$
+ S(\theta)=-\beta\sum_{e=(x,y)}\cos(\theta_x-\theta_y-i\mu_e),
+ \qquad
+ \beta=1/200,\qquad
+ \mu_e=\begin{cases}\log 4&\text{temporal},\\0&\text{spatial}.\end{cases}
+$$
+
+This is the usual finite-chemical-potential XY action, with temporal orientation fixing the sign of $\mu$. Its nonlinear interaction is present on every bond. In particular, moving the spins to fixed shifted circles cannot cancel every imaginary bond offset. That would require a gradient with circulation $L\log4$ on the temporal cycle. Fourier modes of distinct bonds are distinct, so residual imaginary bond terms cannot cancel identically.
+
+**Theorem.** For these same parameters at every size, $Z=\int e^{-S}du>0$ and the phase-quenched mean phase obeys
+
+$$
+ 0<Z/\!\int|e^{-S}|du\ \le\ \exp(-0.00002178 V).
+$$
+
+There is one probability law $P$ supported on $\{z\in\mathbb C^\times: |z|\in\{1/3,3\}\}^V$ for which
+
+$$
+ \mathbb E_P O(z)=\frac{1}{Z}\int O(u)e^{-S(\theta)}du
+$$
+
+for every function holomorphic on $(\mathbb C^\times)^V$. It also suffices to be holomorphic on an open polyannulus containing the closed product of annuli $1/3\le |z_x|\le3$. Both integrals are finite. Independent samples of the full field take expected $O(V)$ operations in the real-arithmetic model below. Every fixed local holomorphic observable has variance bounded independently of $V$. Every Laurent monomial also has an unbiased conditional estimator taking values in $\{0,1\}$. The method does not require equilibration.
+
+The construction uses conserved integer currents for normalization. It then adds randomly selected current components with sources, in order to evaluate all observables on a single positive spin law. The resulting field need not have a finite-range Gibbs density.
+
+## 1. Current expansion
+
+Write $b=\beta/2=1/400$ and, for nonnegative $n$, define
+
+$$
+ I_n(\beta)=\sum_{k\ge0}\frac{b^{2k+n}}{k!(k+n)!}.
+$$
+
+Multiplying the Taylor series of the two exponentials on each edge gives
+
+$$
+ \frac{\exp(\beta\cos(\theta_x-\theta_y-i\mu_e))}{I_0(\beta)}
+ =\sum_{j\in\mathbb Z} q_e(j) (u_x/u_y)^j,\qquad
+ q_e(j)=e^{j\mu_e} I_{|j|}(\beta)/I_0(\beta).
+$$
+
+For a nonzero current, orient the edge along its flow and put $n=|j|$. The step weight $a$ is $b e^{\mu_e}$ forward and $b e^{-\mu_e}$ backward. Thus $a=1/400$ in any spatial direction, $1/100$ forward in time and $1/1600$ backward. The edge weight $q_e(j)\le a^n/n!\le a^n$. All series converge absolutely on the integration torus.
+
+For a configuration $j$, write $D(j)$ for its vector of divergences, taking outgoing minus incoming. Write $w(j)=\prod_e q_e(j_e)$. For an induced subgraph $H$ let $Y(H)$ be the sum of $w$ over currents on $H$ with $D=0$. Then
+
+$$
+ Z=I_0(\beta)^{3V}Y(G)>0,\qquad
+ \langle u^k\rangle=Y(G)^{-1}\sum_{j:D(j)=-k}w(j).
+$$
+
+Here $u^k=\prod_x u_x^{k_x}$ with integer exponents of either sign. Each nonzero current decomposes uniquely into connected components of its nonzero edges, retaining all integer labels. Two components must have disjoint vertex sets. An edge between two such sets is permitted and has zero current. A component is **closed** if every divergence vanishes and **open** otherwise. These definitions refer to the entire connected component, which may contain cycles in either case.
+
+## 2. Bounds on closed currents and phase
+
+Each closed component $C$ containing $v$ has a directed Euler tour from $v$ using all edge multiplicities. Indeed one can follow unused arcs until returning to the start by balance, and splice in further tours until connectedness leaves no unused arcs. The tour length $m$ is at least four. There are no loops or triangles, and an edge cannot carry current in both directions at once. Choose one deterministic tour per component rooted at $v$. A tour specifies its current, so this choice is injective. Summing the bound by products of step weights over all walks, including invalid ones, gives
+
+$$
+ \sum_{C\ni v,\ \mathrm{closed}} w(C)\le A=\frac{s^4}{1-s},
+ \qquad s=4b+4b+b/4=33/1600 .
+$$
+
+The bound holds after deleting any vertices. Write $H-C$ for deleting all vertices of $C$. The decomposition by the component at $v$ yields
+
+$$
+ Y(H)=Y(H-v)+\sum_{C\ni v,\ \mathrm{closed}} w(C)Y(H-C).
+$$
+
+Every $Y(H-C)\le Y(H-v)$ by zero extension. Hence $Y(H)/Y(H-v)\le 1+A$ and $Y(G)\le \exp(VA)$.
+
+Taking the absolute value of the real-torus weight changes the temporal coupling to $\beta\cosh(\log4)=17\beta/8$ with no imaginary offset. Retaining just zero currents in this positive-coefficient expansion gives
+
+$$
+ Z_{\rm abs}\ge I_0(\beta)^{2V} I_0(17\beta/8)^V .
+$$
+
+Since $1+x^2\le I_0(2x)\le e^{x^2}$ and $\log(1+t)\ge t-t^2/2$ for $t\ge0$, we obtain
+
+$$
+ V^{-1}\log(Z_{\rm abs}/Z)\ \ge\
+ (17b/8)^2-\tfrac12(17b/8)^4-b^2-A
+ > 0.00002178 .
+$$
+
+The program [check.py](check.py) verifies the inequalities with rational arithmetic. The usual sample mean of independent phase factors has relative mean square error $((Z_{\rm abs}/Z)^2-1)/N$ after $N$ draws.
+
+## 3. Sampling the closed currents exactly
+
+The first stage draws one closed current ensemble with probability $w/Y(G)$. The open-current stage will need only its occupied vertices.
+
+Define a subroutine **Choose** on $H,v$ returning either the empty choice or the closed component containing $v$. Its intended empty probability is $R(H,v)=Y(H-v)/Y(H)$. One trial proceeds as follows.
+
+1. With probability $1/(1+A)$, return empty immediately. Otherwise draw $m\ge4$ with probability $(1-s)s^{m-4}$.
+2. From $v$ take $m$ steps with probabilities $a/s$ for the six directions. Reject the trial if any vertex is outside $H$, the walk fails to return to $v$, an edge is used in both directions, or the walk is not the chosen canonical tour of its component. The code uses the same deterministic Euler procedure on the resulting multiplicities to check this.
+3. For each distinct used edge of multiplicity $n$, independently accept it with probability $q_e(j_e)/a^n$. Reject the trial if any fails. The elementary coin below implements this without Bessel function evaluations.
+4. Enumerate the other vertices $v_1,\ldots,v_r$ of this component in first-visit order. With $H_i=H-\{v,v_1,\ldots,v_{i-1}\}$ require an independent **Choose** on $H_i,v_i$ to return empty for each $i$. Reject the trial at the first failure. If all succeed, return the component.
+
+A rejected trial restarts the subroutine on its original graph. Temporary vertex deletions for recursive tests are undone on return. To generate the full ensemble, repeatedly call **Choose** at any remaining vertex, permanently delete it if empty, and otherwise retain the selected component and delete its vertices.
+
+**Correctness.** The probability in one trial of a given walk of length $m$ is $\prod a/(1+A)$ including steps 1 and 2 prior to validity tests. Retaining one tour per component and thinning in step 3 gives $w(C)/(1+A)$. By induction on the number of vertices, step 4 succeeds with probability
+
+$$
+ \prod_i R(H_i,v_i)=Y(H-C)/Y(H-v).
+$$
+
+The probability ratio for this component versus empty is therefore $w(C)Y(H-C)/Y(H-v)$. Repetition normalizes these probabilities by the recurrence in section 2, including the base case with no legal component. The remaining ensemble conditional on the choice is exactly the closed-current law on the remaining graph.
+
+**Edge coin.** Draw $k\ge0$ geometrically with probability $(1-b^2)b^{2k}$ and repeat until accepted with probability $1/(k!)^2$. Thus the retained $k$ has probability $b^{2k}/((k!)^2 I_0(\beta))$. Independently given $k$, return success with probability $k!/(k+n)!$. Averaging gives exactly $q_e(j_e)/a^n$. This same coin will be used on open components.
+
+**Cost.** In any trial, conditional on reaching the random-walk proposal, the length has geometric excess over four. A walk of length $m$ needs at most $m-1$ recursive calls. The expected number of trials per invocation is at most $1+A$, since step 1 can always terminate with empty. The expected number of immediate recursive calls per invocation is bounded by
+
+$$
+ \lambda=A(3+s/(1-s)) < 0.000001 .
+$$
+
+Indeed each fresh trial has probability $A/(1+A)$ of proposing a walk. All nonrecursive work in that trial is bounded in expectation by a constant, including polynomial work in $m$ for a canonical tour and the edge coins. The worst expected work on at most $h$ vertices satisfies $T_h\le c+\lambda T_{h-1}$, uniformly in $h$. At most $V$ top-level calls suffice. The implementation tests membership by flags and uses temporary deletions, avoiding graph copies.
+
+## 4. Selecting open components without computing any multipoint functions
+
+Delete all vertices occupied by the closed ensemble. At each remaining vertex independently propose a pattern of six signed outgoing labels, one per incident edge of the **original** lattice. At a given half-edge the weight of label zero is one. For a positive label $n$ the weight is $(\sqrt{a})^n$ with $a$ for the outward direction. For a negative label $-n$ use $(\sqrt{a_{\rm reverse}})^n$.
+
+Assign each *nonempty* vertex pattern probability equal to the product of its six weights, with no normalization factor. Give the remaining probability to the all-zero pattern. This is possible since the sum of the products including the empty pattern at its original weight one is
+
+$$
+ H_*=\left(1+\frac2{19}\right)^4
+ \left(1+\frac19+\frac1{39}\right)^2
+ = (21/19)^4(133/117)^2 <2 .
+$$
+
+The all-zero probability is $2-H_*$. To sample, choose the first nonzero position $d$ with mass equal to the sum of its nonzero weights times the product of the later one-leg normalizers. Allocate leftover mass to empty. At $d$ draw from the nonzero weights and on the suffix from the full weights, always normalized locally. Nonzero magnitudes have geometric tails.
+
+A nonzero edge is **matched** when the two endpoints give opposite nonzero labels. Take connected components of matched edges. Discard a component if any vertex of it has **any** unmatched nonzero proposal, or if all its divergences are zero. An outside unmatched proposal at a vertex whose paired label inside is zero does not veto the component. Deleted vertices have no proposals. Thin each surviving component by independent edge coins from section 3, retaining it only if all succeed. Denote the retained family by $\mathcal F$.
+
+**Inclusion identity.** Given the closed ensemble, let $C_1,\ldots,C_\ell$ be any fixed vertex-disjoint open components avoiding the deleted vertices. Each $C_i$ requires a specified pattern at each of its vertices including all the unused incidences set to zero. This condition is necessary and sufficient prior to thinning. In particular no restriction is imposed at outside vertices. Each specified pattern is nonempty. Consequently
+
+$$
+ \Pr(C_1,\ldots,C_\ell\in\mathcal F\mid\text{closed ensemble})
+ =\prod_i\prod_{e\in C_i}
+     (\sqrt{a_e})^{2|j_e|}\frac{q_e(j_e)}{a_e^{|j_e|}}
+ =\prod_i w(C_i),
+$$
+
+where $a_e$ follows the current direction. This is a joint inclusion probability, with other retained components allowed. For incompatible components the probability is zero. The absence of restrictions outside the specified components is essential. The labeling and traversal need expected linear work by bounded degree and the geometric tails.
+
+## 5. Positive lift to complexified spins
+
+The base measure $\nu$ at a vertex draws an independent fair sign $\sigma=\pm1$ and uniform angle $\phi$ on the circle, setting $z=3^\sigma e^{i\phi}$. Its integer moments equal those of Haar. For a nonzero integer $d$ put
+
+$$
+ B_d(\sigma,\phi)
+ = e^{id\phi}\frac{2\,3^{-|d|}}{1-3^{-4|d|}}
+ \begin{cases}
+ 1 & \sigma d<0,\\
+ -3^{-2|d|} & \sigma d>0.
+ \end{cases}
+$$
+
+For every integer $k$,
+
+$$
+ \int z^k B_d\,d\nu=\mathbf1_{k=-d},
+ \qquad \int z^k \overline{B_d}\,d\nu=0 .
+$$
+
+The angle integral forces $k=-d$ in the first and $k=d$ in the second, after which the two radii give the indicated values.
+
+For each $C\in\mathcal F$ let $d=D(C)$ be extended by zero off $C$. On its vertices take the following density relative to the independent base measure,
+
+$$
+ f_C=1+2\operatorname{Re}\prod_{x:d_x\ne0} B_{d_x}(\sigma_x,\phi_x).
+$$
+
+This density integrates to one. Every open component has at least two charged vertices by conservation of total divergence. Each factor has modulus at most $27/40$, hence $|f_C-1|\le 2(27/40)^2=0.91125$. Use independent rejection sampling on each component with envelope 2, averaging two trials each. At all other vertices use the base measure. Only the charged vertices need regeneration. This defines $P$ as the law of the resulting $z$, with all discrete random choices marginalized.
+
+**Matching.** On the vertices of $C$, integrating $z^k$ against $f_C$ yields $\mathbf1_{k=0}+\mathbf1_{k=-d}$ with vectors restricted to the component. On remaining vertices it requires $k_x=0$. Thus conditional on the construction up to the last field draws, the moment is
+
+$$
+ \sum_{\mathcal B\subseteq\mathcal F}
+ \mathbf1_{\{k=-\sum_{C\in\mathcal B}D(C)\}} .
+$$
+
+This is zero or one because the nonzero divergence supports are disjoint and each is nonempty. Averaging the sum over all open selections uses their **inclusion** probabilities from section 4. Averaging next over closed ensembles gives
+
+$$
+ \mathbb E_P z^k=
+ \frac1{Y(G)}
+ \sum_{\text{closed ensembles }J} w(J)
+ \sum_{\substack{\text{disjoint open families }\mathcal B\\
+                   V(\mathcal B)\cap V(J)=\varnothing}}
+ \prod_{C\in\mathcal B}w(C)\,
+ \mathbf1_{\{k=-\sum_{C\in\mathcal B}D(C)\}} .
+$$
+
+All summands are nonnegative. Every current occurs once by its unique decomposition into connected nonzero components, so this is precisely the moment in section 1. The zero-exponent case includes the empty family. Laurent polynomials now match by linearity. A holomorphic function on the indicated polyannulus has a Laurent series uniformly absolutely convergent on the compact product $1/3\le |z_x|\le3$, by Cauchy estimates on slightly larger and smaller radii. This gives the full statement including finiteness by compactness.
+
+## 6. Costs and variances
+
+The expected cost per independent full field is linear in $V$, including generation of all auxiliary variables, all fields, and any fixed list of local observables of constant evaluation cost. This counts random draws, arithmetic and elementary functions at unit cost, and allows random access to lattice vertices. No summation over assignments of the $V$ branch signs is required. For a fixed local observable, its maximum modulus $M$ on the corresponding compact product of annuli is independent of $V$. Complex variance here means $\mathbb E|X-\mathbb EX|^2$. It is at most $M^2$, so $N$ independent fields give root mean square error at most $M/\sqrt N$.
+
+The conditional estimator of section 5 for any specified Laurent monomial can instead be evaluated with discrete random choices alone. Its variance is $p(1-p)$ where $p=\langle u^k\rangle$. For the parameters used here these choices involve only rational probabilities. Exact comparison by random bits is possible, for example by drawing a uniform integer in a power-of-two range and rejecting the excess above the denominator. The factorial coins can equivalently use successive reciprocal integer tests. Geometric tails keep their mean cost finite. Volume-independent variance does not imply uniform relative precision on observables with vanishing means.
+
+**Optional local generation.** A fixed set of field vertices can be generated without first sampling the entire lattice. Starting at those vertices query closed occupancy by the same **Choose** routine and permanent deletions. Draw labels as needed. Follow matched edges to discover each intersecting component, checking all nonzero proposals at reached vertices. Record all revealed statuses and labels. This adaptive order is exact since unqueried closed currents always have the closed law on the remaining graph, and remaining label draws are independent. The chosen query order can depend on revealed data.
+
+To bound the queried set, imagine generating all independent labels in advance and ignoring those at deleted vertices. A simple path of $m$ matched edges requires a nonempty pattern at each vertex. For fixed signed nonzero labels on its edges, summing over other incidences gives probability at most $H_*^{m+1}$ times the product of $a^{|j|}$ on the path. Summing over signs and magnitudes costs at most $2/99$ per edge since $a\le1/100$. There are at most $6^m$ such paths per starting vertex. The resulting series converges because $6 H_*(2/99)<1$. Thus the expected number of reached vertices per starting vertex is bounded uniformly, including an additional constant factor for neighbors. Per-query work for **Choose** is uniformly bounded, and a newly requested label has the original finite-mean generation cost. The thinning coin can be evaluated in bounded mean work per tested edge by stopping reciprocal tests at first failure. This yields bounded expected work per fixed local marginal with unit-cost arithmetic and constant-time flags, for example after a single $O(V)$ array initialization with touched-entry resets. The tests below use full-field generation.
+
+## 7. Two diagnostic local observables
+
+Use $O_+=z_{x+\hat t}/z_x$ and $O_-=z_x/z_{x+\hat t}$ at any fixed $x$. Their means $p_\pm$ are positive. A contributing current has just one open component with divergences $+1,-1$ in the corresponding order. This component has an Euler trail from source to sink, as seen by adding a temporary return arc. A direct edge contributes $q_e(\pm1)Y(G-\{x,x+\hat t\})/Y(G)$, and all other trails have length at least three. Using the deletion bound twice and bounding all longer walks as above gives
+
+$$
+ \frac{a_\pm(1-b^2)}{(1+A)^2}\le p_\pm\le
+ a_\pm+\frac{s^3}{1-s},\qquad
+ (a_+,a_-)=(1/100,1/1600).
+$$
+
+Here $I_1(\beta)/I_0(\beta)\ge b e^{-b^2}\ge b(1-b^2)$. Hence these are nonvanishing signals uniformly in volume. An elementary indication of interactions beyond a single bond is furnished by length-three detours around spatial-temporal plaquettes. More generally the charge correlation of any two distinct sites is strictly positive by a connecting path, while one-spin means vanish by symmetry.
+
+The sign variables $\sigma$ remain independent and fair after angular integration. Therefore $\mathbb E |O_\pm|^2=((9+1/9)/2)^2=(41/9)^2$, giving direct variance $(41/9)^2-p_\pm^2$. The conditional estimator is the indicator that a selected component has the specified two divergences and no other charges. It has variance $p_\pm(1-p_\pm)$. The finite-size data and replay instructions are in [README.md](README.md).
+EOF
+wc -w proof.md; date -u`) 
+
+---- 2026-12-19T18:59:53.776Z exec ----
+text(await tools.web__run({search_query:[{q:'"positive representations" "XY model" "sign problem" Salcedo lattice compact group complex weight worldline'},{q:'"complex weights" positive representation sign problem XY lattice Salcedo 2025 2026 U(1) spin model worldline expansion'},{q:"site:arxiv.org positive representations complex measures sign problem lattice Wilson loops Seiler Wosiek 3D"}],response_length:"short"})) 
+
+---- 2026-12-19T18:59:54.538Z out ----
+[Literature outputs abridged] See density/README.md, prior work and scope. 
+
+---- 2026-12-19T18:59:58.703Z exec ----
+text(await tools.web__run({search_query:[{q:"site:arxiv.org recursive perfect sampling hard-core polymer expanding graph bernoulli ratio subgraph"}],open:[{ref_id:"https://drops.dagstuhl.de/storage/00lipics/lipics-vol245-approx-random2022/LIPIcs.APPROX-RANDOM.2022.4/LIPIcs.APPROX-RANDOM.2022.4.pdf"}],response_length:"short"})) 
+
+---- 2026-12-19T18:59:59.458Z out ----
+[Literature outputs abridged] See density/README.md, prior work and scope. 
+
+---- 2026-12-19T19:00:32.524Z exec ----
+await eval(load('files'))(String.raw`cat >>proof.md <<'EOF'
+
+## 8. Temporal winding and an alternative thermodynamic limit
+
+The same proof works unchanged on any rectangular three-dimensional periodic lattice with all sides at least four. This permits a distinction between nonzero chemical potential and nonvanishing charge density. The numerical tests use cubic tori.
+
+Define $n=V^{-1}\partial_\mu\log Z$ for a common temporal chemical potential $\mu$ evaluated at $\log4$. In a closed component $C$ the net signed temporal multiplicity $T(C)$ is divisible by the temporal extent $L_t$ by lifting an Euler tour to the covering lattice. Differentiating the absolutely convergent expansion, or summing the current under the closed law, gives
+
+$$
+ n=\frac1V\sum_{C\ \mathrm{closed}} T(C)w(C)\frac{Y(G-C)}{Y(G)}.
+$$
+
+Pairing $C$ with its reversal gives nonnegative contributions since $w(C)/w(-C)=\exp(2\mu T(C))$. A nonzero contribution has length $m\ge L_t$. The same walk bound as in section 2 gives $n\le\sum_{m\ge L_t}m s^m$, which tends to zero on growing cubes.
+
+On the family $L\times L\times4$, retain just the simple temporal unit-current cycles and their reversals at each spatial position. There are $V/4$ such pairs, each with $|T|=4$. The four-vertex deletion bound gives
+
+$$
+ n\ \ge\ \frac{(I_1(\beta)/I_0(\beta))^4(4^4-4^{-4})}{(1+A)^4}>0
+$$
+
+uniformly in spatial volume. This bound is small. The theorem concerns weak coupling and exponential loss of the original mean phase, with no claim about access to a dense phase near a transition.
+EOF
+cat >>log.md <<'EOF'
+- 18:57–18:58. Ran python3 ladder.py followed by its output directory. At 2 million draws, the occupied-root rate was 0.0014995 against transfer sum 0.00150491. Empty probability was 0.99707 against 0.99705. Observed 3 conflicts in recursive vacancy checks.
+- 18:59–19:00. Wrote the finite-volume proof, checked references using searches on XY positive representations and perfect sampling in polymer systems, and distinguished nonzero chemical potential in cubes from a strictly positive density lower bound on rectangular tori with fixed temporal extent.
+EOF
+date -u`) 
+
+---- 2026-12-19T19:01:21.134Z exec ----
+await eval(load('files'))(String.raw`cat >README.md <<'EOF'
+# PC-3708 · Positive complexified spins for the 3D XY model
+
+For the periodic XY model at $\beta=1/200$ and temporal chemical potential $\mu=\log4$, the original mean phase is at most $\exp(-0.00002178V)$. The [construction and proof](proof.md) give a probability measure on complexified spins with radii $1/3$ and $3$. It matches every holomorphic observable on $(\mathbb C^\times)^V$. Independent full fields take expected linear work and every fixed local holomorphic observable has bounded variance as the volume grows.
+
+Conserved integer currents supply the normalization. At unused vertices, independent signed labels select open components with prescribed joint inclusion probabilities. Each selected component needs just one nonconstant Fourier mode and its compensating conjugate to yield a positive density. The radii are fixed independently of component size. Conditional integration over the field draws turns any Laurent monomial into a Bernoulli estimator.
+
+The proof covers rectangular three-dimensional tori with sides at least four. The complexity statement assumes unit-cost random draws, arithmetic and elementary functions. The finite-precision code tests the method on growing cubes. This is a weak-coupling example. On growing cubes charge density tends to zero despite the severe phase problem. For temporal extent four and growing spatial volume, the density also has a strictly positive, small lower bound. See [section 8](proof.md#8-temporal-winding-and-an-alternative-thermodynamic-limit). The result gives no guarantee for larger couplings, non-Abelian fields or observables whose support grows with the lattice.
+
+## Measured volume scaling
+
+For each independent field, measure the two local temporal correlators $O_+=z_{x+\hat t}/z_x$ and $O_-=z_x/z_{x+\hat t}$ directly and by their conditional expectations. The reported local moments are pooled over all translates. Local variance is the pooled mean of $|O|^2$ minus the squared modulus of the pooled mean. For a binary estimator this equals $\hat p(1-\hat p)$. These plug-in variance estimates have finite-sample error. They concern single-link fluctuations, not fluctuations of the spatial average.
+
+| $L$ | independent fields | CPU ns/site | direct variance $O_+$ | conditional variance $O_+$ | direct variance $O_-$ | conditional variance $O_-$ |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 15,625 | 84.56 | 20.7420 | 0.009920 | 20.7421 | 0.000629 |
+| 16 | 1,954 | 83.54 | 20.7595 | 0.009859 | 20.7596 | 0.000629 |
+| 32 | 245 | 90.22 | 20.7390 | 0.009920 | 20.7391 | 0.000610 |
+| 64 | 64 | 100.61 | 20.7450 | 0.009906 | 20.7451 | 0.000623 |
+| 96 | 64 | 101.83 | 20.7539 | 0.009915 | 20.7540 | 0.000626 |
+| 128 | 64 | 103.75 | 20.7519 | 0.009912 | 20.7520 | 0.000621 |
+
+Single-thread CPU times include all stages of field generation and both measurements, excluding one-time array allocation, periodic neighbor construction and file output. That initialization is $O(V)$. The [raw per-field data](data/) and [summary](results.txt) give the direct real and imaginary means, direct second moment and conditional means at every size. Standard errors in the summary are sample standard deviations of independent field averages divided by the square root of the number of fields. This allows correlations among translates. The two ratio estimators share fields and are correlated.
+
+At $L=128$, the [bound](checks.txt) gives a mean phase below $1.44\times10^{-20}$. The conditional estimates were $0.01001196\pm0.00000973$ and $0.00062142\pm0.00000199$ (one estimated standard error). The direct real parts were $0.009957\pm0.000304$ and $0.000448\pm0.000304$. Direct estimates of the smaller signal are noisy. The independent analytical enclosures of [section 7](proof.md#7-two-diagnostic-local-observables) are approximately $[0.00999993,0.01000896]$ and $[0.00062499,0.00063396]$. These deterministic bounds concern exact means, so noisy point estimates may fall outside them.
+
+### Separate check on the closed-current sampler
+
+The primary runs saw 37 walk proposals and **zero accepted closed components**. This is a substantive limitation of testing this branch at small coupling. A separate [control](ladder.py) takes the actual closed-sampling routine, changing the walk weights and adjacency to a $2\times4$ ladder with open spatial boundaries, periodic time and $\beta=1/4$, $\mu=0$. The open-component routine is unused in this check.
+
+For independent reference values take $q_j=I_{|j|}(\beta)/I_0(\beta)$. By current conservation the two temporal currents at slice $t$ are $j_t,K-j_t$ with constant $K$ and the rung current is $j_{t-1}-j_t$. Thus
+$$
+ T_K(i,j)=q_j q_{K-j}q_{i-j},\quad
+ Y=\sum_K\operatorname{tr}T_K^4.
+$$
+The empty probability is $1/Y$. For an unused root both incident temporal currents on that leg vanish, and conservation forces the rung to vanish too. The unused-root probability is $\sum_K T_K(0,0)(T_K^3)_{00}/Y$. The [control results](ladder.txt) use a numerical transfer sum with edge cutoffs 5 and 8 and 20 terms in each Bessel series. Both cutoffs agreed to the displayed precision. This is a numerical reference. Out of 2 million independent trials the sampler found root occupation 0.0014995 against 0.00150491 from transfer sums, and vacancy of the entire ladder 0.997070 against 0.997050. The two deviations were respectively $-0.20$ and $+0.52$ estimated reference standard errors. Three recursive conflict rejections were observed. The finite-precision tests supplement the exact proof.
+
+## Reproduction
+
+Run from this directory with a C++17 compiler and Python 3. No third-party libraries are used. Measurements used g++ 15.2.0 and Python 3.14.4. Timings vary with hardware. The C++ simulation uses 53-bit uniform variates from the standard library's 64-bit Mersenne Twister and double precision. It does not certify rounding errors. The mathematical algorithm and exact rational discrete implementation options are detailed in the proof.
+
+    python3 check.py
+    sh run.sh replay
+    python3 summary.py replay
+    python3 ladder.py replay
+    python3 summary.py data
+
+[run.sh](run.sh) compiles [xy.cpp](xy.cpp), uses seed $18192000+L$ and draws $\max(64,\lceil8{,}000{,}000/L^3\rceil)$ fields. The final command aggregates the included CSV files. Each row records size, replica, CPU seconds, counts of proposed walks, accepted closed components, accepted open components and angular rejection trials, then four columns for each temporal orientation. These are the number of successful conditional indicators and the mean real part, imaginary part and squared modulus of the direct observable over all translates. Suffixes 0 and 1 denote $O_+$ and $O_-$ respectively. [ladder.py](ladder.py) compiles its control from the same source with seed 46112009. [check.py](check.py) verifies the inequalities by rational arithmetic and renders the numerical bounds. [log.md](log.md) records development and tests.
+
+## Prior work and scope
+
+- [Seiler and Wosiek, arXiv:1702.06012, sections 3 and 4](https://arxiv.org/pdf/1702.06012) formulate positive representation on products of circles and explain the difficulty of extending plaquette factorization beyond two dimensions. [Aarts and Sexty, arXiv:2604.24290, sections 5 and 7](https://arxiv.org/pdf/2604.24290) discuss the holomorphic matching condition and dual formulations.
+- [Chandrasekharan, arXiv:0810.2419, Eq. 2.3](https://arxiv.org/pdf/0810.2419) gives the conserved-current expansion for this model. [Giordano et al., arXiv:2202.07561, section II](https://arxiv.org/pdf/2202.07561) study the same XY action up to temporal orientation and explore contour deformations. The model already has a positive worldline formulation. The construction here produces a common sampling law for holomorphic functions of the original complexified spins.
+- [Salcedo, arXiv:1805.01698, section III B 2](https://arxiv.org/pdf/1805.01698) gives multiple branch constructions on compact groups. [Salcedo, arXiv:1510.09064, section III](https://arxiv.org/pdf/1510.09064) develops a local complex heat bath. In this example the branch law is sampled by direct rejection on selected open components, with a volume-independent radius and an explicit work bound.
+- [Blanca, Cannon and Perkins, APPROX/RANDOM 2022](https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2022.4) develop perfect sampling for weighted subgraphs and polymer systems. Section 3 of the proof gives a self-contained sampler specialized to conserved currents using Euler walks and recursive vacancy tests.
+
+No priority or comparative speed claim is made.
+EOF
+cat >>log.md <<'EOF'
+- 19:01. Added the results table and reproduction notes. The simulation uses independent full fields. Local moments are pooled over translations and uncertainties use field averages.
+EOF
+date -u; du -ah . | tail -20`) 
+

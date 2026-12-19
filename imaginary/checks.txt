@@ -1,0 +1,9 @@
+two-circle maximum mode discrepancy 5.935297294489595e-14
+intensity, dependency bound, geometric mean work bound 0.5147727272727273 0.9571661502939388 23.346022056441388
+density modulation upper bound 0.6972137178771997
+phase rate lower bound, loss at L=64 0.008638501645180452 2264.5313752741845
+log difference discrepancy 3.226585665316861e-16
+Haar 4^3 phase (0.47630834954297996+0.0006206669071925125j) bond and diagonal [ 0.00018967+0.06125178j -0.00737827-0.00021375j] approx SE [0.00022756 0.00025696]
+average P estimate (-0.00027935186315+0.060955504641j) |difference| / combined SE 0.6380084819299846
+diagonal P estimate (-0.014826599786+2.1163782579e-19j) |difference| / combined SE 1.3251517338747005
+checks passed
